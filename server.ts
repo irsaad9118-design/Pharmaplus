@@ -125,18 +125,40 @@ async function startServer() {
     }
   });
 
-  // 3. Super Admin Owner Login (Irsaad9118@gmail.com)
+  // 3. Super Admin Login (Single Fixed Master PIN with Brute-Force Lockout)
   app.post("/api/auth/super-admin", (req, res) => {
     try {
-      const { email, password } = req.body;
-      const result = tenantStore.superAdminLogin(email, password);
+      const { password, pin } = req.body || {};
+      const submittedPin = typeof pin === "string" ? pin : typeof password === "string" ? password : "";
+      const clientKey = req.ip || req.socket.remoteAddress || "default";
+      const result = tenantStore.superAdminLogin(submittedPin, clientKey);
+
       if (!result.success) {
-        return res.status(403).json({ error: result.error });
+        const statusCode = result.locked ? 429 : 403;
+        return res.status(statusCode).json({
+          success: false,
+          error: result.error,
+          locked: result.locked,
+          retryAfterSeconds: result.retryAfterSeconds,
+          attemptsRemaining: result.attemptsRemaining
+        });
       }
       return res.json(result);
     } catch (err: any) {
       return res.status(500).json({ error: "Super admin auth error" });
     }
+  });
+
+  app.get("/api/auth/super-admin/lockout-status", (req, res) => {
+    const clientKey = req.ip || req.socket.remoteAddress || "default";
+    return res.json(tenantStore.getSuperAdminLockoutStatus(clientKey));
+  });
+
+  app.post("/api/auth/super-admin/logout", (req, res) => {
+    const authHeader = req.headers.authorization || "";
+    const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : req.body?.token;
+    tenantStore.revokeSuperAdminToken(token);
+    return res.json({ success: true });
   });
 
   // 4. Pharmacy Store Owner Password Recovery & Email Token Dispatch
@@ -858,7 +880,7 @@ Return ONLY valid JSON matching this exact structure:
 }`;
 
       const response = await ai.models.generateContent({
-        model: "gemini-3.7-flash",
+        model: "gemini-2.5-flash",
         contents: prompt,
         config: {
           responseMimeType: "application/json",
@@ -949,7 +971,7 @@ Provide a structured clinical safety evaluation. Return ONLY JSON matching this 
 }`;
 
       const response = await ai.models.generateContent({
-        model: "gemini-3.7-flash",
+        model: "gemini-2.5-flash",
         contents: prompt,
         config: {
           responseMimeType: "application/json",
@@ -976,7 +998,11 @@ Provide a structured clinical safety evaluation. Return ONLY JSON matching this 
       }
     } catch (err: any) {
       console.error("Error screening interactions:", err);
-      res.status(500).json({ error: err.message || "Failed to analyze drug interactions" });
+      const { medications, allergies, conditions, newRx } = req.body || {};
+      res.json({
+        status: "fallback",
+        analysis: generateSimulatedInteractionAnalysis(medications, allergies, conditions, newRx),
+      });
     }
   });
 
@@ -1031,7 +1057,7 @@ Return ONLY JSON matching:
 }`;
 
       const response = await ai.models.generateContent({
-        model: "gemini-3.7-flash",
+        model: "gemini-2.5-flash",
         contents: prompt,
         config: {
           responseMimeType: "application/json",
@@ -1044,7 +1070,24 @@ Return ONLY JSON matching:
       res.json({ status: "success", guide: parsed });
     } catch (err: any) {
       console.error("Error generating patient guide:", err);
-      res.status(500).json({ error: err.message || "Failed to generate patient guide" });
+      const { medicationName, sig, patientName, targetLanguage = "English", condition } = req.body || {};
+      res.json({
+        status: "fallback",
+        guide: {
+          medicationName: medicationName || "Prescribed Medication",
+          language: targetLanguage,
+          greeting: `Hello ${patientName || "Patient"}, here is your easy-to-read guide for ${medicationName || "your medication"}.`,
+          purpose: `This medication is commonly used to manage ${condition || "your health condition"}.`,
+          howToTake: `Take ${sig || "as directed by your doctor"} with a full glass of water.`,
+          bestTimes: "Take at consistent times every day to maintain steady levels in your body.",
+          foodsAndDrinksToAvoid: "Avoid excessive alcohol unless cleared by your pharmacist.",
+          missedDoseInstructions: "Take it as soon as you remember. Skip if close to the next dose; never double dose.",
+          commonSideEffects: ["Mild stomach upset (take with food)", "Mild dizziness during the first few days"],
+          redFlagSymptoms: ["Difficulty breathing or facial swelling", "Severe rash or hives"],
+          storageInstructions: "Store at room temperature away from moisture, heat, and direct light.",
+          pharmacistNote: "Contact our pharmacy desk anytime if you have questions."
+        }
+      });
     }
   });
 
@@ -1088,7 +1131,7 @@ Return ONLY JSON matching:
 }`;
 
       const response = await ai.models.generateContent({
-        model: "gemini-3.7-flash",
+        model: "gemini-2.5-flash",
         contents: prompt,
         config: {
           responseMimeType: "application/json",
@@ -1100,7 +1143,20 @@ Return ONLY JSON matching:
       res.json({ status: "success", parsed });
     } catch (err: any) {
       console.error("Error parsing Sig:", err);
-      res.status(500).json({ error: err.message || "Failed to parse prescription sig" });
+      const { rawSigText } = req.body || {};
+      res.json({
+        status: "fallback",
+        parsed: {
+          standardSig: rawSigText || "Take 1 tablet by mouth twice daily with meals",
+          frequency: "Twice daily (BID)",
+          route: "Oral (PO)",
+          durationDays: 30,
+          recommendedQuantity: 60,
+          timingAdvice: "With or after meals",
+          clinicalPrecautions: ["Take with food to minimize gastric discomfort."],
+          refillEligibilityDays: 25,
+        }
+      });
     }
   });
 
@@ -1178,7 +1234,7 @@ Return ONLY JSON matching:
 }`;
 
       const response = await ai.models.generateContent({
-        model: "gemini-3.7-flash",
+        model: "gemini-2.5-flash",
         contents: prompt,
         config: {
           responseMimeType: "application/json",
@@ -1190,7 +1246,25 @@ Return ONLY JSON matching:
       res.json({ status: "success", mtmPlan: parsed });
     } catch (err: any) {
       console.error("Error generating MTM plan:", err);
-      res.status(500).json({ error: err.message || "Failed to generate MTM plan" });
+      const { patient } = req.body || {};
+      res.json({
+        status: "fallback",
+        mtmPlan: {
+          reviewDate: new Date().toISOString().split("T")[0],
+          adherenceScore: patient?.adherenceScore || 85,
+          adherenceRiskLevel: (patient?.adherenceScore || 85) < 75 ? "HIGH" : "LOW",
+          identifiedIssues: [
+            {
+              category: "Refill Synchronization",
+              description: "Align chronic maintenance refills on a single monthly cycle to reduce missed doses.",
+              action: "Enroll in 30-day automated WhatsApp refill reminder plan."
+            }
+          ],
+          prescriberRecommendations: ["Review annual renal and metabolic panel for dose optimization."],
+          patientActionSteps: ["Enable 3-day advance WhatsApp refill reminders.", "Use a daily pill organizer."],
+          targetGoal: "Achieve >90% medication adherence over the next 90 days."
+        }
+      });
     }
   });
 
@@ -1226,7 +1300,7 @@ Return ONLY JSON matching:
 }`;
 
       const response = await ai.models.generateContent({
-        model: "gemini-3.7-flash",
+        model: "gemini-2.5-flash",
         contents: prompt,
         config: {
           responseMimeType: "application/json",
@@ -1238,7 +1312,16 @@ Return ONLY JSON matching:
       res.json({ status: "success", copy: parsed });
     } catch (err: any) {
       console.error("Error generating campaign copy:", err);
-      res.status(500).json({ error: err.message || "Failed to generate campaign copy" });
+      const { medicationName, pharmacyName = "PharmPulse Pharmacy" } = req.body || {};
+      res.json({
+        status: "fallback",
+        copy: {
+          sms: `Hi [Patient Name], your ${medicationName || "prescriptions"} at ${pharmacyName} are due for refill! Reply YES to prepare for pickup.`,
+          emailSubject: `Time to Refill Your Prescription - ${pharmacyName}`,
+          emailBody: `Dear [Patient Name],\n\nOur records show your ${medicationName || "medication"} is due for a refill. Reply to confirm pickup or home delivery.\n\nWarm regards,\n${pharmacyName}`,
+          whatsapp: `Hello [Patient Name] 🌿 Friendly reminder from *${pharmacyName}*. Your refill for *${medicationName || "your medication"}* is ready. Reply YES for pickup or DELIVER for home delivery.`
+        }
+      });
     }
   });
 
@@ -1308,7 +1391,7 @@ Return JSON in this EXACT schema:
 }`;
 
       const response = await ai.models.generateContent({
-        model: "gemini-3.7-flash",
+        model: "gemini-2.5-flash",
         contents: prompt,
         config: {
           responseMimeType: "application/json",

@@ -38,7 +38,8 @@ import {
   Mic,
   Layers,
   Maximize2,
-  Pencil
+  Pencil,
+  FileDown
 } from 'lucide-react';
 import { 
   MedicationInventory, 
@@ -50,7 +51,6 @@ import {
 } from '../../types/pharmacy';
 import { AddMedicineModal } from '../modals/AddMedicineModal';
 import { CheckoutDrawer } from './CheckoutDrawer';
-import { ThermalReceiptModal } from './ThermalReceiptModal';
 import { BillCompletedModal } from './BillCompletedModal';
 import { CameraBarcodeScannerModal } from './CameraBarcodeScannerModal';
 import { FullScreenSearchModal } from './FullScreenSearchModal';
@@ -248,16 +248,16 @@ export const PosView: React.FC = () => {
         return;
       }
 
-      // 3. Ctrl + P / Cmd + P: Direct 1-tap thermal print & save invoice
+      // 3. Ctrl + P / Cmd + P: Complete sale & generate PDF Bill
       if ((e.ctrlKey || e.metaKey) && (e.key === 'p' || e.key === 'P')) {
         e.preventDefault();
         if (cartItems.length > 0) {
-          handlePrintThermalDirect();
+          handleCheckout(true, true);
         } else {
           addToast({
             type: 'warning',
             title: 'Cart is Empty',
-            message: 'Add medicines to bill before printing receipt.'
+            message: 'Add medicines to bill before generating PDF invoice.'
           });
         }
         return;
@@ -650,7 +650,7 @@ export const PosView: React.FC = () => {
     );
   };
 
-  // Direct WhatsApp Link Opener
+  // Direct WhatsApp Link Opener (WhatsApp Bill only — no unwanted PDF download)
   const handleOpenWhatsAppDirect = () => {
     if (cartItems.length === 0) {
       addToast({
@@ -661,7 +661,7 @@ export const PosView: React.FC = () => {
       return;
     }
 
-    const tx = handleCheckout(false);
+    const tx = handleCheckout(false, false);
     if (tx) {
       const plainText = generatePlainTextBillSummary(tx);
       const cleanPhone = (tx.contactNumber || contactNumber).replace(/\D/g, '');
@@ -672,14 +672,14 @@ export const PosView: React.FC = () => {
       window.open(waUrl, '_blank', 'noopener,noreferrer');
       addToast({
         type: 'success',
-        title: 'WhatsApp Dispatched',
-        message: 'Direct WhatsApp invoice message opened.'
+        title: 'WhatsApp Bill Ready',
+        message: `Invoice #${tx.invoiceNumber} saved and opened in WhatsApp.`
       });
     }
   };
 
-  // Complete POS Transaction & Open Receipt with Auto PDF download
-  const handleCheckout = (openReceipt = true): PointOfSaleTransaction | null => {
+  // Complete POS Transaction & Optional Auto PDF Download + Receipt Modal
+  const handleCheckout = (openReceipt = true, autoDownloadPdf = true): PointOfSaleTransaction | null => {
     if (cartItems.length === 0) {
       addToast({
         type: 'error',
@@ -729,15 +729,17 @@ export const PosView: React.FC = () => {
       notes: clinicalOverrideNote.trim() ? clinicalOverrideNote.trim() : undefined
     });
 
-    // 1. Automatically trigger PDF invoice download
-    try {
-      generateInvoicePdf({
-        transaction: tx,
-        shopSettings,
-        cashierName: 'Lead Pharmacist'
-      });
-    } catch (e) {
-      console.error('Auto PDF generation error:', e);
+    // 1. Trigger PDF invoice download only when requested (PDF Bill flow)
+    if (autoDownloadPdf) {
+      try {
+        generateInvoicePdf({
+          transaction: tx,
+          shopSettings,
+          cashierName: 'Lead Pharmacist'
+        });
+      } catch (e) {
+        console.error('Auto PDF generation error:', e);
+      }
     }
 
     // 2. Open Bill Completed Modal & clear active counter state
@@ -747,37 +749,33 @@ export const PosView: React.FC = () => {
     }
     setCartItems([]);
     setCashTendered(0);
+    setDiscountPercent(0);
     setSearchTerm('');
     setIsMobileCartOpen(false);
     setIsCartOpen(false);
 
-    addToast({
-      type: 'success',
-      title: 'Invoice Generated & Saved 🎉',
-      message: `Invoice #${tx.invoiceNumber} for ₹${tx.grandTotal} saved. PDF auto-downloaded.`
-    });
+    if (autoDownloadPdf) {
+      addToast({
+        type: 'success',
+        title: 'PDF Bill Generated & Saved',
+        message: `Invoice #${tx.invoiceNumber} for ₹${tx.grandTotal} saved and PDF downloaded.`
+      });
+    }
     return tx;
   };
 
-  // Print Thermal Directly
-  const handlePrintThermalDirect = () => {
-    if (cartItems.length === 0) return;
-    const tx = handleCheckout(true);
-    if (tx) {
-      setTimeout(() => {
-        window.print();
-      }, 350);
-    }
-  };
-
-  // Reset bill
+  // Reset bill cleanly without blocking native window.confirm
   const handleClearBill = () => {
     if (cartItems.length === 0) return;
-    if (window.confirm('Clear current bill items?')) {
-      setCartItems([]);
-      setCashTendered(0);
-      setDiscountPercent(0);
-    }
+    const count = cartItems.length;
+    setCartItems([]);
+    setCashTendered(0);
+    setDiscountPercent(0);
+    addToast({
+      type: 'info',
+      title: 'Bill Cleared',
+      message: `Removed ${count} item${count === 1 ? '' : 's'} from the active cart.`
+    });
   };
 
   return (
@@ -1757,48 +1755,32 @@ export const PosView: React.FC = () => {
 
             </div>
 
-            {/* Instant Actions (1-Click Complete & Send WhatsApp Bill + Thermal Receipt Print) */}
-            <div className="pt-2 space-y-2">
-              
-              {/* 1-Click "Complete & Send WhatsApp Bill" Simulation Button */}
+            {/* Simple 2-Action Billing: Only PDF Bill & WhatsApp Bill */}
+            <div className="pt-2 grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {/* Button 1: PDF Bill */}
+              <button
+                id="pos-complete-and-bill-btn"
+                disabled={cartItems.length === 0}
+                onClick={() => handleCheckout(true)}
+                className="py-3 px-3.5 rounded-xl bg-teal-600 hover:bg-teal-700 disabled:opacity-50 text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all shadow-md shadow-teal-600/20 cursor-pointer active:scale-[0.98] min-h-[48px]"
+                title="Complete sale & download official PDF Tax Invoice"
+              >
+                <FileDown className="w-4 h-4 sm:w-5 sm:h-5 text-teal-100" />
+                <span>📄 PDF Bill</span>
+              </button>
+
+              {/* Button 2: WhatsApp Bill */}
               <button
                 id="pos-complete-and-whatsapp-btn"
                 type="button"
                 disabled={cartItems.length === 0}
                 onClick={handleOpenWhatsAppDirect}
-                className="w-full py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold text-sm sm:text-base flex items-center justify-center gap-2 transition-all shadow-2xs cursor-pointer active:scale-[0.99] min-h-[48px]"
-                title="1-Click: Complete sale, update inventory, and open pre-formatted WhatsApp bill"
+                className="py-3 px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all shadow-md shadow-emerald-600/20 cursor-pointer active:scale-[0.98] min-h-[48px]"
+                title="Complete sale & dispatch instant WhatsApp bill to customer"
               >
-                <Send className="w-5 h-5" />
-                <span>Complete & Send WhatsApp Bill</span>
+                <Send className="w-4 h-4 sm:w-5 sm:h-5 text-emerald-100" />
+                <span>💬 WhatsApp Bill</span>
               </button>
-
-              <div className="grid grid-cols-2 gap-2">
-                {/* Standard Complete & Bill */}
-                <button
-                  id="pos-complete-and-bill-btn"
-                  disabled={cartItems.length === 0}
-                  onClick={() => handleCheckout(true)}
-                  className="py-2.5 px-3 rounded-xl bg-teal-600 hover:bg-teal-700 disabled:opacity-50 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer min-h-[44px]"
-                >
-                  <CheckCircle2 className="w-4 h-4" />
-                  <span>Complete Bill</span>
-                </button>
-
-                {/* Standard Thermal Receipt Print */}
-                <button
-                  type="button"
-                  id="pos-print-thermal-btn"
-                  onClick={handlePrintThermalDirect}
-                  disabled={cartItems.length === 0}
-                  className="py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 disabled:opacity-50 text-slate-800 dark:bg-slate-700 dark:hover:bg-slate-600 dark:text-slate-200 border border-slate-200 dark:border-slate-600 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer min-h-[44px]"
-                  title="Direct thermal receipt print (Ctrl + P)"
-                >
-                  <Printer className="w-4 h-4 text-slate-600 dark:text-slate-300" />
-                  <span>Thermal Print (Ctrl+P)</span>
-                </button>
-              </div>
-
             </div>
 
           </div>
@@ -1807,36 +1789,13 @@ export const PosView: React.FC = () => {
 
       </div>
 
-      {/* 1. BILL COMPLETED POPUP MODAL (Auto PDF Downloaded, WhatsApp, Re-download, Thermal, Next Bill) */}
+      {/* 1. BILL COMPLETED POPUP MODAL (Simple: Only PDF Bill & WhatsApp Bill) */}
       <BillCompletedModal
         isOpen={showCompletedModal && Boolean(completedTx)}
         onClose={() => setShowCompletedModal(false)}
         transaction={completedTx}
-        onOpenThermalReceipt={() => {
-          setShowCompletedModal(false);
-          setShowThermalModal(true);
-        }}
         onNextSale={() => {
           setShowCompletedModal(false);
-          setCompletedTx(null);
-          setCartItems([]);
-          setCashTendered(0);
-          setDiscountPercent(0);
-          setSearchTerm('');
-          setTimeout(() => {
-            searchInputRef.current?.focus();
-          }, 150);
-        }}
-      />
-
-      {/* 2. DEDICATED POS THERMAL RECEIPT PRINTING MODAL */}
-      <ThermalReceiptModal
-        isOpen={showThermalModal && Boolean(completedTx)}
-        onClose={() => setShowThermalModal(false)}
-        transaction={completedTx}
-        defaultPaperWidth={thermalPaperWidth}
-        onStartNextBill={() => {
-          setShowThermalModal(false);
           setCompletedTx(null);
           setCartItems([]);
           setCashTendered(0);
@@ -1929,7 +1888,6 @@ export const PosView: React.FC = () => {
         onClearBill={handleClearBill}
         onCompleteSale={handleCheckout}
         onSendWhatsApp={handleOpenWhatsAppDirect}
-        onPrintThermal={handlePrintThermalDirect}
       />
 
       {/* ADD NEW MEDICINE MODAL (Available Directly from POS Counter) */}
@@ -1937,9 +1895,9 @@ export const PosView: React.FC = () => {
         isOpen={isAddMedicineModalOpen}
         onClose={() => setIsAddMedicineModalOpen(false)}
         initialBrandName={searchTerm}
-        onSuccess={(newId) => {
+        onSuccess={(newId, newMed) => {
           setSearchTerm('');
-          const added = inventory.find(i => i.id === newId);
+          const added = newMed || inventory.find(i => i.id === newId);
           if (added) {
             handleAddItemToCart(added);
           }

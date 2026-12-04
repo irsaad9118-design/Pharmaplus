@@ -4,8 +4,15 @@ import { INITIAL_INVENTORY } from '../data/initialData';
 export const STORES_STORAGE_KEY = 'pharmpulse_stores';
 export const REGISTERED_STORES_STORAGE_KEY = 'pharmpulse_stores';
 export const DELETED_STORES_KEY = 'pharmpulse_deleted_stores';
-export const MASTER_PIN_STORAGE_KEY = 'pharmpulse_master_pin_v1';
-export const DEFAULT_MASTER_PIN = '1417';
+
+// Clean up any deprecated custom master PIN stored in previous builds
+try {
+  if (typeof localStorage !== 'undefined') {
+    localStorage.removeItem('pharmpulse_master_pin_v1');
+  }
+} catch {
+  // ignore storage errors
+}
 
 export interface RegisteredStoreRecord extends StoreWorkspace {
   id?: string;
@@ -22,62 +29,6 @@ export interface RegisteredStoreRecord extends StoreWorkspace {
   inventory?: any[];
   sales?: any[];
 }
-
-/**
- * Get configured Master Super Admin PIN from localStorage (default: "1417")
- */
-export const getMasterPin = (): string => {
-  try {
-    if (typeof localStorage !== 'undefined') {
-      const stored = localStorage.getItem(MASTER_PIN_STORAGE_KEY);
-      if (stored && stored.trim()) {
-        return stored.trim();
-      }
-    }
-  } catch (e) {
-    // fallback
-  }
-  return DEFAULT_MASTER_PIN;
-};
-
-/**
- * Save new Master Super Admin PIN in localStorage
- */
-export const setMasterPin = (newPin: string): boolean => {
-  try {
-    const clean = (newPin || '').trim();
-    if (!clean) return false;
-    localStorage.setItem(MASTER_PIN_STORAGE_KEY, clean);
-    return true;
-  } catch (e) {
-    console.error('Failed to set master pin', e);
-    return false;
-  }
-};
-
-/**
- * Verify Master PIN / Password against allowed credentials or saved PIN
- * Accepts PIN "1417", "1817", Password "admin@RK", and custom stored Master PIN
- */
-export const verifyMasterPin = (inputPin: string): boolean => {
-  const clean = (inputPin || '').trim();
-  if (!clean) return false;
-  const currentPin = getMasterPin();
-  const validKeys = [
-    '1417',
-    '1817',
-    'admin@RK',
-    'admin@rk',
-    'Admin@RK',
-    'MasterAdmin@2026',
-    'masteradmin@2026',
-    'admin123',
-    'admin',
-    currentPin,
-    DEFAULT_MASTER_PIN
-  ];
-  return validKeys.includes(clean) || validKeys.some(k => k.toLowerCase() === clean.toLowerCase());
-};
 
 /**
  * Set of deleted store IDs to ensure deleted stores are never revived

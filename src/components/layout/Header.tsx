@@ -8,6 +8,7 @@ import {
   Tag,
   Zap
 } from 'lucide-react';
+import { DailyExpiryNotificationBell } from '../expiry/DailyExpiryNotificationBell';
 
 interface HeaderProps {
   onOpenNewBill?: () => void;
@@ -49,7 +50,6 @@ export const Header: React.FC<HeaderProps> = ({
 
   const handleInstantLogout = () => {
     logout();
-    setIsLoggedIn(false);
     addToast({
       type: 'info',
       title: 'Logged Out',
@@ -94,8 +94,11 @@ export const Header: React.FC<HeaderProps> = ({
             </div>
           </div>
 
-          {/* Right: [⚡ Remind All], [+ Bill] button and [↳ Logout] button */}
+          {/* Right: [Daily Expiry Bell], [⚡ Remind All], [+ Bill] button and [↳ Logout] button */}
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            {/* Daily Expiry Notification Bell */}
+            <DailyExpiryNotificationBell />
+
             {/* [⚡ 1-Click Medicine Reminders] Quick Action */}
             <button
               type="button"

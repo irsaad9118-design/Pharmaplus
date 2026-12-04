@@ -55,6 +55,7 @@ export const PatientDetailModal: React.FC<PatientDetailModalProps> = ({
   const [quickSmsText, setQuickSmsText] = useState('');
   const [isEditingNotes, setIsEditingNotes] = useState(false);
   const [editableNotes, setEditableNotes] = useState('');
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
   if (!isOpen || !patient) return null;
 
@@ -121,18 +122,37 @@ export const PatientDetailModal: React.FC<PatientDetailModalProps> = ({
           </div>
 
           <div className="flex items-center gap-2">
-            <button
-              onClick={() => {
-                if (confirm(`Are you sure you want to delete or archive patient ${patient.firstName} ${patient.lastName}?`)) {
-                  deletePatient(patient.id);
-                  onClose();
-                }
-              }}
-              className="text-slate-400 hover:text-rose-600 p-2 rounded-xl hover:bg-rose-50 transition-colors"
-              title="Delete Patient"
-            >
-              <Trash2 className="w-4 h-4" />
-            </button>
+            {confirmDelete ? (
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    deletePatient(patient.id);
+                    setConfirmDelete(false);
+                    onClose();
+                  }}
+                  className="px-2.5 py-1.5 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-xl transition-colors cursor-pointer"
+                >
+                  Confirm Delete
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmDelete(false)}
+                  className="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-semibold rounded-xl transition-colors cursor-pointer"
+                >
+                  Cancel
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirmDelete(true)}
+                className="text-slate-400 hover:text-rose-600 p-2 rounded-xl hover:bg-rose-50 transition-colors cursor-pointer"
+                title="Delete Patient"
+              >
+                <Trash2 className="w-4 h-4" />
+              </button>
+            )}
             <button
               onClick={onClose}
               className="text-slate-400 hover:text-slate-600 p-2 rounded-xl hover:bg-slate-100 transition-colors"

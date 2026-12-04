@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { usePharmacy } from '../../context/PharmacyContext';
 import { findExistingInventoryMatch } from '../../utils/inventoryDeduplication';
 import { 
@@ -17,13 +17,13 @@ import {
   Gift,
   Sparkles
 } from 'lucide-react';
-import { DosageForm, ScheduleClass, MedicineOfferType } from '../../types/pharmacy';
+import { DosageForm, ScheduleClass, MedicineOfferType, MedicationInventory } from '../../types/pharmacy';
 
 interface AddMedicineModalProps {
   isOpen: boolean;
   onClose: () => void;
   initialBrandName?: string;
-  onSuccess?: (newMedicineId: string) => void;
+  onSuccess?: (newMedicineId: string, newMedicine?: MedicationInventory) => void;
 }
 
 export const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
@@ -76,6 +76,13 @@ export const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
   const [offerValue, setOfferValue] = useState<number | ''>(10);
   const [schemeBuyQty, setSchemeBuyQty] = useState<number | ''>(10);
   const [schemeFreeQty, setSchemeFreeQty] = useState<number | ''>(1);
+
+  useEffect(() => {
+    if (isOpen) {
+      setBrandName(initialBrandName || '');
+      setBatchNumber('BT-' + Math.floor(1000 + Math.random() * 9000));
+    }
+  }, [isOpen, initialBrandName]);
 
   if (!isOpen) return null;
 
@@ -171,7 +178,7 @@ export const AddMedicineModal: React.FC<AddMedicineModalProps> = ({
     });
 
     if (onSuccess) {
-      onSuccess(newMed.id);
+      onSuccess(newMed.id, newMed);
     }
     onClose();
   };

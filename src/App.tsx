@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { PharmacyProvider, usePharmacy } from './context/PharmacyContext';
 import { Header } from './components/layout/Header';
@@ -14,6 +14,8 @@ import { ReportsView } from './components/reports/ReportsView';
 import { SuperAdminView } from './components/admin/SuperAdminView';
 import { SuperAdminPinLogin } from './components/admin/SuperAdminPinLogin';
 import { ExpiryLowStockDrawer } from './components/expiry/ExpiryLowStockDrawer';
+import { DailyExpiryNotificationBanner } from './components/expiry/DailyExpiryNotificationBanner';
+import { DailyExpiryDetailsModal } from './components/expiry/DailyExpiryDetailsModal';
 import { LoginScreen } from './components/auth/LoginScreen';
 import { AuthModal } from './components/auth/AuthModal';
 import { DeactivatedStoreNotice } from './components/auth/DeactivatedStoreNotice';
@@ -28,7 +30,8 @@ const MainLayout: React.FC = () => {
     setIsCartOpen, 
     isStoreLoading,
     isBulkReminderModalOpen,
-    setIsBulkReminderModalOpen
+    setIsBulkReminderModalOpen,
+    addToast
   } = usePharmacy();
   const { 
     authModalOpen, 
@@ -44,6 +47,21 @@ const MainLayout: React.FC = () => {
     returnToSuperAdminPortal
   } = useAuth();
   const [isExpiryDrawerOpen, setIsExpiryDrawerOpen] = useState<boolean>(false);
+  const [isDailyExpiryDetailsModalOpen, setIsDailyExpiryDetailsModalOpen] = useState<boolean>(false);
+
+  // Notify cleanly when Admin Hub auto-locks
+  useEffect(() => {
+    const handleAutoLock = (e: Event) => {
+      const reason = (e as CustomEvent)?.detail?.reason || 'Admin Hub locked automatically.';
+      addToast({
+        type: 'info',
+        title: 'Admin Session Locked',
+        message: reason
+      });
+    };
+    window.addEventListener('pharmpulse_admin_autolocked', handleAutoLock);
+    return () => window.removeEventListener('pharmpulse_admin_autolocked', handleAutoLock);
+  }, [addToast]);
 
   const handleOpenNewBill = () => {
     setActiveTab('pos');
@@ -132,7 +150,6 @@ const MainLayout: React.FC = () => {
     <div 
       id="pharmpulse-app" 
       className="min-h-screen min-h-[100dvh] bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-slate-100 flex flex-col font-sans selection:bg-teal-500 selection:text-white overscroll-none"
-      style={{ backgroundColor: '#F8FAFC' }}
     >
       {/* Super Admin Technical Support / Store Inspection Banner */}
       {isSuperAdmin && currentSession && (
@@ -158,6 +175,11 @@ const MainLayout: React.FC = () => {
       <Header
         onOpenNewBill={handleOpenNewBill}
         onOpenLowStock={handleOpenLowStock}
+      />
+
+      {/* Daily Expiry Safety Notification Banner */}
+      <DailyExpiryNotificationBanner 
+        onOpenDetailsModal={() => setIsDailyExpiryDetailsModalOpen(true)}
       />
 
       {/* Main Body with Sidebar + Content Area */}
@@ -220,6 +242,12 @@ const MainLayout: React.FC = () => {
       <BulkReminderModal
         isOpen={isBulkReminderModalOpen}
         onClose={() => setIsBulkReminderModalOpen(false)}
+      />
+
+      {/* Daily Expired Medicines Audit & Quarantine Modal */}
+      <DailyExpiryDetailsModal
+        isOpen={isDailyExpiryDetailsModalOpen}
+        onClose={() => setIsDailyExpiryDetailsModalOpen(false)}
       />
 
       {/* Toast Notification Container */}

@@ -41,15 +41,15 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, defaultTa
   const { 
     login, 
     register, 
-    superAdminLogin, 
     currentSession, 
     isSuperAdmin,
-    authModalTab,
-    setAuthModalOpen
+    authModalTab
   } = useAuth();
   const { addToast } = usePharmacy();
 
-  const [activeTab, setActiveTab] = useState<'login' | 'register' | 'admin'>(defaultTab || authModalTab);
+  const [activeTab, setActiveTab] = useState<'login' | 'register'>(
+    defaultTab === 'register' || authModalTab === 'register' ? 'register' : 'login'
+  );
   
   // Login form state - 100% clean empty default
   const [loginIdentifier, setLoginIdentifier] = useState('');
@@ -71,13 +71,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, defaultTa
   const [regPlan, setRegPlan] = useState<SubscriptionPlanKey>('pro_1999_yr');
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
   const [copiedUpi, setCopiedUpi] = useState(false);
-
-  // Check hash for direct super admin route
-  useEffect(() => {
-    if (typeof window !== 'undefined' && (window.location.hash === '#super-admin' || window.location.pathname === '/super-admin')) {
-      setActiveTab('admin');
-    }
-  }, []);
 
   // Generate UPI QR code whenever the selected plan changes
   useEffect(() => {
@@ -103,10 +96,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, defaultTa
     setCopiedUpi(true);
     setTimeout(() => setCopiedUpi(false), 2000);
   };
-
-  // Super Admin form state - 100% clean empty default
-  const [adminEmail, setAdminEmail] = useState('');
-  const [adminPassword, setAdminPassword] = useState('');
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -176,26 +165,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, defaultTa
     }
   };
 
-  const handleAdminSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setErrorMessage(null);
-    setIsSubmitting(true);
-
-    const res = await superAdminLogin(adminEmail.trim(), adminPassword);
-    setIsSubmitting(false);
-
-    if (res.success) {
-      addToast({
-        type: 'success',
-        title: 'Super Admin Access Granted',
-        message: 'Welcome SaaS Platform Owner (Irsaad9118@gmail.com)'
-      });
-      onClose();
-    } else {
-      setErrorMessage(res.error || 'Super Admin authorization failed.');
-    }
-  };
-
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/70 backdrop-blur-sm overflow-y-auto">
       <div className="relative w-full max-w-2xl bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden my-6">
@@ -223,22 +192,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, defaultTa
         </div>
 
         {/* Tab Navigation */}
-        {activeTab === 'admin' ? (
-          <div className="flex items-center justify-between px-6 py-3 border-b border-purple-200 dark:border-purple-800/60 bg-purple-50/70 dark:bg-purple-950/40">
-            <button
-              type="button"
-              onClick={() => { setActiveTab('login'); setErrorMessage(null); }}
-              className="text-xs font-bold text-purple-700 dark:text-purple-300 hover:text-purple-900 dark:hover:text-white flex items-center space-x-1 transition-colors cursor-pointer"
-            >
-              <span>← Return to Medical Store Login</span>
-            </button>
-            <div className="flex items-center space-x-1.5 text-xs font-bold text-purple-800 dark:text-purple-200">
-              <Crown className="w-4 h-4 text-purple-600" />
-              <span>SaaS Master Control Gateway</span>
-            </div>
-          </div>
-        ) : (
-          <div className="flex border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50">
+        <div className="flex border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50">
             <button
               onClick={() => { setActiveTab('login'); setErrorMessage(null); }}
               className={`flex-1 py-3 px-3 sm:px-4 text-xs sm:text-sm font-semibold flex items-center justify-center space-x-1.5 sm:space-x-2 border-b-2 transition-all ${
@@ -263,7 +217,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, defaultTa
               <span className="truncate">Register New Medical Store</span>
             </button>
           </div>
-        )}
 
         {/* Error Notification */}
         {errorMessage && (
@@ -789,107 +742,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, defaultTa
               </button>
             </form>
           )}
-
-          {/* TAB 3: SAAS SUPER ADMIN (Master Access) */}
-          {activeTab === 'admin' && (
-            <form onSubmit={handleAdminSubmit} className="space-y-4" autoComplete="off">
-              <div className="p-3 bg-purple-50 dark:bg-purple-950/40 rounded-xl border border-purple-200 dark:border-purple-800/60 flex items-start space-x-3">
-                <ShieldCheck className="w-5 h-5 text-purple-600 shrink-0 mt-0.5" />
-                <div className="text-xs text-purple-900 dark:text-purple-200">
-                  <div className="font-bold flex items-center gap-1.5">
-                    <span>SaaS Master Control Gateway</span>
-                    <span className="px-1.5 py-0.2 bg-purple-200 dark:bg-purple-800 text-purple-900 dark:text-purple-100 rounded text-[10px] font-mono">
-                      Master Key
-                    </span>
-                  </div>
-                  <div className="mt-0.5 text-purple-700 dark:text-purple-300">
-                    Restricted Platform Administrator Access. Authorized personnel only.
-                  </div>
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  Master Email
-                </label>
-                <div className="relative">
-                  <Crown className="w-4 h-4 absolute left-3 top-3 text-purple-500" />
-                  <input
-                    type="email"
-                    required
-                    value={adminEmail}
-                    onChange={(e) => setAdminEmail(e.target.value)}
-                    placeholder="Enter Master Email"
-                    autoComplete="off"
-                    data-lpignore="true"
-                    data-form-type="other"
-                    className="w-full pl-9 pr-3 py-2.5 text-xs sm:text-sm bg-white dark:bg-slate-800 border border-purple-200 dark:border-purple-800 rounded-xl focus:ring-2 focus:ring-purple-500 dark:text-white font-medium placeholder:text-slate-400"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  Master Password
-                </label>
-                <div className="relative">
-                  <KeyRound className="w-4 h-4 absolute left-3 top-3 text-slate-400" />
-                  <input
-                    type="password"
-                    required
-                    value={adminPassword}
-                    onChange={(e) => setAdminPassword(e.target.value)}
-                    placeholder="Enter Master Password"
-                    autoComplete="new-password"
-                    data-lpignore="true"
-                    data-form-type="other"
-                    className="w-full pl-9 pr-3 py-2.5 text-xs sm:text-sm bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl focus:ring-2 focus:ring-purple-500 dark:text-white font-mono placeholder:text-slate-400"
-                  />
-                </div>
-              </div>
-
-              <div className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200 dark:border-slate-700 text-xs text-slate-600 dark:text-slate-300 space-y-1">
-                <div className="font-semibold text-slate-700 dark:text-slate-200">Super Admin Master Capabilities:</div>
-                <ul className="list-disc pl-4 space-y-0.5 text-[11px] text-slate-500 dark:text-slate-400">
-                  <li>Onboard new medical stores & generate Store ID / Owner passwords</li>
-                  <li>Direct WhatsApp credentials share with pharmacy owners</li>
-                  <li>Centralized multi-tenant fleet overview & real-time revenue metrics</li>
-                  <li>1-Click Activate / Deactivate store subscriptions & device limit policies</li>
-                </ul>
-              </div>
-
-              <button
-                type="submit"
-                disabled={isSubmitting}
-                className="w-full py-3 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 text-white font-bold rounded-xl shadow-lg shadow-purple-600/20 flex items-center justify-center space-x-2 transition-all disabled:opacity-50"
-              >
-                {isSubmitting ? (
-                  <span>Verifying Master Credentials...</span>
-                ) : (
-                  <>
-                    <Crown className="w-4 h-4" />
-                    <span>Enter SaaS Master Admin Dashboard</span>
-                  </>
-                )}
-              </button>
-            </form>
-          )}
         </div>
 
-        {/* Footer Discrete Master Gateway */}
-        {activeTab !== 'admin' && (
-          <div className="px-6 py-3 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/30 text-center flex items-center justify-between text-[11px] text-slate-400">
-            <span>PharmPulse Multi-Tenant Platform</span>
-            <button
-              type="button"
-              onClick={() => { setActiveTab('admin'); setErrorMessage(null); }}
-              className="hover:text-purple-600 dark:hover:text-purple-400 font-medium transition-colors flex items-center space-x-1 cursor-pointer"
-            >
-              <ShieldCheck className="w-3.5 h-3.5 text-slate-400" />
-              <span>Platform Super Admin Gateway</span>
-            </button>
-          </div>
-        )}
+        {/* Clean Footer */}
+        <div className="px-6 py-3 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/30 text-center flex items-center justify-center text-[11px] text-slate-400">
+          <span>PharmPulse Multi-Tenant Platform</span>
+        </div>
       </div>
 
       {/* Forgot Password Self-Service Recovery Modal */}

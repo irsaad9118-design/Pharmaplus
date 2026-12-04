@@ -50,6 +50,7 @@ export const SecurityAlertsView: React.FC<SecurityAlertsViewProps> = ({
   const [activeSessionsByStore, setActiveSessionsByStore] = useState<Record<string, StoreDeviceSession[]>>({});
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
+  const [pendingRevokeStoreId, setPendingRevokeStoreId] = useState<string | null>(null);
   const [filterType, setFilterType] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
 
@@ -95,12 +96,22 @@ export const SecurityAlertsView: React.FC<SecurityAlertsViewProps> = ({
     fetchSecurityData();
   }, [stores.length]);
 
-  // 1-Click Revoke All Sessions & Force Logout per Store
+  // 1-Click Revoke All Sessions & Force Logout per Store (two-step safe confirmation without window.confirm)
   const handleRevokeAllSessions = async (storeId: string, storeName: string) => {
-    if (!window.confirm(`Are you sure you want to force logout and terminate ALL active terminal sessions for "${storeName}" (${storeId})?`)) {
+    if (pendingRevokeStoreId !== storeId) {
+      setPendingRevokeStoreId(storeId);
+      addToast({
+        type: 'warning',
+        title: 'Confirm Force Logout',
+        message: `Click "Revoke All Sessions" again within 8 seconds to terminate all active sessions for "${storeName}" (${storeId}).`
+      });
+      setTimeout(() => {
+        setPendingRevokeStoreId(prev => (prev === storeId ? null : prev));
+      }, 8000);
       return;
     }
 
+    setPendingRevokeStoreId(null);
     setActionLoadingId(`revoke-all-${storeId}`);
     try {
       const res = await fetch(`/api/admin/stores/${storeId}/revoke-all-sessions`, {

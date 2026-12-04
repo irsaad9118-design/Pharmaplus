@@ -68,8 +68,6 @@ import {
   deleteStoreFromRegistry,
   getDeletedStoreIds,
   formatWhatsAppCredentialsMessage,
-  getMasterPin,
-  setMasterPin,
   toggleStoreStatusInRegistry,
   extendStoreValidityInRegistry,
   updateStorePasswordInRegistry
@@ -78,6 +76,7 @@ import {
 export const SuperAdminView: React.FC = () => {
   const { 
     superAdminLogout, 
+    autoLockSecondsRemaining,
     login, 
     launchStoreDirectly, 
     currentSession, 
@@ -116,12 +115,6 @@ export const SuperAdminView: React.FC = () => {
 
   // Deep Remote Console Modal state
   const [remoteConsoleStoreId, setRemoteConsoleStoreId] = useState<string | null>(null);
-
-  // Master PIN settings modal
-  const [isPinSettingsOpen, setIsPinSettingsOpen] = useState<boolean>(false);
-  const [currentMasterPin, setCurrentMasterPin] = useState<string>('');
-  const [newMasterPinInput, setNewMasterPinInput] = useState<string>('');
-  const [showMasterPin, setShowMasterPin] = useState<boolean>(false);
 
   const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
   const [revealedPasswords, setRevealedPasswords] = useState<Record<string, boolean>>({});
@@ -220,7 +213,6 @@ export const SuperAdminView: React.FC = () => {
 
   useEffect(() => {
     fetchOverview();
-    setCurrentMasterPin(getMasterPin());
 
     const handleStoresChange = () => {
       fetchOverview();
@@ -507,25 +499,6 @@ export const SuperAdminView: React.FC = () => {
     }
   };
 
-  // Save Master PIN Change
-  const handleSaveMasterPin = (e: React.FormEvent) => {
-    e.preventDefault();
-    const cleanPin = newMasterPinInput.trim();
-    if (!cleanPin || cleanPin.length < 3) {
-      addToast({ type: 'warning', title: 'Invalid PIN', message: 'Master PIN must be at least 3 characters long.' });
-      return;
-    }
-    setMasterPin(cleanPin);
-    setCurrentMasterPin(cleanPin);
-    setIsPinSettingsOpen(false);
-    setNewMasterPinInput('');
-    addToast({
-      type: 'success',
-      title: 'Master PIN Updated',
-      message: `New Master Admin Security PIN is now active.`
-    });
-  };
-
   // KPI Calculations across all stores (Combined server overview + reactive persistent stores)
   const allStoresList: StoreWorkspace[] = useMemo(() => {
     const deletedIds = getDeletedStoreIds();
@@ -697,6 +670,17 @@ export const SuperAdminView: React.FC = () => {
           </div>
 
           <div className="flex items-center space-x-2 shrink-0 flex-wrap gap-y-2">
+            <div
+              className="px-3 py-2 bg-white/5 border border-white/10 rounded-xl text-[11px] font-mono tabular-nums text-purple-200 flex items-center space-x-1.5"
+              title="Automatic inactivity lock countdown (locks after 5 min idle or 1 min background)"
+            >
+              <Clock className="w-3.5 h-3.5 text-purple-300 shrink-0" />
+              <span>
+                Auto-lock {String(Math.floor(autoLockSecondsRemaining / 60)).padStart(2, '0')}:
+                {String(autoLockSecondsRemaining % 60).padStart(2, '0')}
+              </span>
+            </div>
+
             <button
               type="button"
               onClick={() => setIsOnboardModalOpen(true)}
@@ -704,17 +688,7 @@ export const SuperAdminView: React.FC = () => {
               className="px-4 py-2.5 bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 text-white rounded-xl text-xs font-black flex items-center space-x-1.5 transition-all shadow-lg shadow-emerald-900/40 border border-emerald-300/30 cursor-pointer active:scale-98"
             >
               <Plus className="w-4 h-4" />
-              <span>➕ Create New Store</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setIsPinSettingsOpen(true)}
-              className="px-3.5 py-2.5 bg-purple-800/60 hover:bg-purple-700/80 text-purple-100 rounded-xl text-xs font-bold flex items-center space-x-1.5 transition-colors border border-purple-500/40 cursor-pointer"
-              title="Change Master Admin PIN & Access Keys"
-            >
-              <KeyRound className="w-3.5 h-3.5" />
-              <span>PIN Settings</span>
+              <span>Create New Store</span>
             </button>
 
             <button
@@ -731,13 +705,13 @@ export const SuperAdminView: React.FC = () => {
             <button
               type="button"
               onClick={() => {
-                superAdminLogout();
+                superAdminLogout('Admin Hub locked.');
               }}
               className="px-3.5 py-2.5 bg-rose-600/90 hover:bg-rose-600 text-white rounded-xl text-xs font-black flex items-center space-x-1.5 transition-colors shadow-md cursor-pointer border border-rose-400/40"
-              title="Exit Super Admin Hub to Chemist Portal"
+              title="Lock and Exit Super Admin Hub to Chemist Portal"
             >
-              <Power className="w-3.5 h-3.5" />
-              <span>Exit Admin</span>
+              <Lock className="w-3.5 h-3.5" />
+              <span>Lock &amp; Exit</span>
             </button>
           </div>
         </div>
@@ -863,7 +837,7 @@ export const SuperAdminView: React.FC = () => {
               <span>Quick Chemist & Admin Access Links</span>
             </h3>
             <p className="text-[11px] text-slate-400">
-              Chemist screen remains 100% clean (Store ID + Password). Admin hub triggered via 5 rapid taps on logo or Master PIN.
+              Chemist screen remains 100% clean (Store ID + Password). Admin Hub is secured via silent 2.5s long-press access and auto-lock.
             </p>
           </div>
         </div>
@@ -1880,84 +1854,6 @@ export const SuperAdminView: React.FC = () => {
                   className="flex-1 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-black rounded-xl text-xs shadow-md cursor-pointer disabled:opacity-50"
                 >
                   {actionLoadingId ? 'Saving...' : 'Save Counter Limit'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* MASTER PIN SETTINGS MODAL */}
-      {isPinSettingsOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-md animate-in fade-in duration-150">
-          <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 max-w-md w-full border border-slate-200 dark:border-slate-800 shadow-2xl space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
-              <div className="flex items-center space-x-2">
-                <div className="w-8 h-8 rounded-xl bg-purple-100 dark:bg-purple-950 text-purple-600 flex items-center justify-center">
-                  <ShieldCheck className="w-4 h-4" />
-                </div>
-                <div>
-                  <h3 className="font-black text-sm text-slate-900 dark:text-white">
-                    Master Admin PIN Security
-                  </h3>
-                  <p className="text-xs text-slate-500">
-                    Controls confidential access via 5-Tap Logo Trigger
-                  </p>
-                </div>
-              </div>
-              <button
-                onClick={() => setIsPinSettingsOpen(false)}
-                className="w-7 h-7 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-400 hover:text-slate-600 cursor-pointer"
-              >
-                ✕
-              </button>
-            </div>
-
-            <div className="p-3 bg-purple-50/70 dark:bg-purple-950/40 rounded-2xl border border-purple-200 dark:border-purple-800 text-xs space-y-1">
-              <span className="text-purple-800 dark:text-purple-300 font-bold block">Current Active Master PIN:</span>
-              <span className="font-mono text-base font-black text-purple-900 dark:text-purple-200 tracking-wider">
-                {currentMasterPin}
-              </span>
-            </div>
-
-            <form onSubmit={handleSaveMasterPin} className="space-y-4">
-              <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  New Master Admin Access PIN
-                </label>
-                <div className="relative">
-                  <input
-                    type={showMasterPin ? 'text' : 'password'}
-                    value={newMasterPinInput}
-                    onChange={(e) => setNewMasterPinInput(e.target.value)}
-                    placeholder="Enter new Master PIN"
-                    className="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl font-mono font-bold dark:text-white pr-16"
-                    required
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowMasterPin(!showMasterPin)}
-                    className="absolute right-2 top-2 text-[11px] text-slate-500 font-bold px-2 py-0.5 rounded hover:bg-slate-200 dark:hover:bg-slate-700 cursor-pointer"
-                  >
-                    {showMasterPin ? 'Hide' : 'Show'}
-                  </button>
-                </div>
-              </div>
-
-              <div className="flex items-center space-x-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setIsPinSettingsOpen(false)}
-                  className="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold rounded-xl text-xs cursor-pointer"
-                >
-                  Cancel
-                </button>
-
-                <button
-                  type="submit"
-                  className="flex-1 py-2.5 bg-purple-600 hover:bg-purple-700 text-white font-black rounded-xl text-xs shadow-md cursor-pointer"
-                >
-                  Update Master PIN
                 </button>
               </div>
             </form>

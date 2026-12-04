@@ -22,7 +22,8 @@ import {
   Tag,
   Gift,
   Sparkles,
-  Percent
+  Percent,
+  FileDown
 } from 'lucide-react';
 import { PosBillItem, PaymentMode, PointOfSaleTransaction } from '../../types/pharmacy';
 import { DrugInteractionChecker } from './DrugInteractionChecker';
@@ -45,9 +46,9 @@ interface CheckoutDrawerProps {
   onUpdateQuantity: (inventoryId: string, qty: number) => void;
   onRemoveItem: (inventoryId: string) => void;
   onClearBill: () => void;
-  onCompleteSale: (openReceipt?: boolean) => PointOfSaleTransaction | null;
+  onCompleteSale: (openReceipt?: boolean, autoDownloadPdf?: boolean) => PointOfSaleTransaction | null;
   onSendWhatsApp: () => void;
-  onPrintThermal: () => void;
+  onPrintThermal?: () => void;
 }
 
 export const CheckoutDrawer: React.FC<CheckoutDrawerProps> = ({
@@ -68,8 +69,7 @@ export const CheckoutDrawer: React.FC<CheckoutDrawerProps> = ({
   onRemoveItem,
   onClearBill,
   onCompleteSale,
-  onSendWhatsApp,
-  onPrintThermal
+  onSendWhatsApp
 }) => {
   const { 
     shopSettings, 
@@ -138,8 +138,8 @@ export const CheckoutDrawer: React.FC<CheckoutDrawerProps> = ({
 
     setPhoneError(null);
 
-    // Complete sale and generate WhatsApp URL
-    const tx = onCompleteSale(false);
+    // Complete sale (WhatsApp Bill only — no auto PDF) and generate WhatsApp URL
+    const tx = onCompleteSale(false, false);
     if (tx) {
       // Auto enroll in 30-day chronic cycle if checked
       if (isChronicPatient) {
@@ -164,6 +164,7 @@ export const CheckoutDrawer: React.FC<CheckoutDrawerProps> = ({
         title: 'WhatsApp e-Bill Sent',
         message: `e-Bill for Invoice #${tx.invoiceNumber} opened for +91 ${cleanPhone.slice(-10)}.`
       });
+      onClose();
     }
   };
 
@@ -177,7 +178,7 @@ export const CheckoutDrawer: React.FC<CheckoutDrawerProps> = ({
       return;
     }
 
-    const tx = onCompleteSale(true);
+    const tx = onCompleteSale(true, true);
     if (tx && isChronicPatient && contactNumber.trim()) {
       try {
         enrollChronicPatient(
@@ -633,49 +634,35 @@ export const CheckoutDrawer: React.FC<CheckoutDrawerProps> = ({
 
         </div>
 
-        {/* Action Buttons (Sticky Footer of Checkout Drawer) */}
+        {/* Action Buttons: Only PDF Bill and WhatsApp Bill */}
         <div className="p-4 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 space-y-2 shrink-0">
-          
-          <div className="grid grid-cols-2 gap-2">
-            
-            {/* Button 1: Print Receipt */}
+          <div className="grid grid-cols-2 gap-2.5">
+            {/* Button 1 (Teal): PDF Bill */}
             <button
               type="button"
-              id="checkout-print-receipt-btn"
+              id="checkout-complete-sale-btn"
               disabled={cartItems.length === 0}
-              onClick={onPrintThermal}
-              className="py-3 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 border border-slate-300 dark:border-slate-700 text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer min-h-[48px] active:scale-98 disabled:opacity-50"
+              onClick={handleCompleteSaleClick}
+              className="py-3 px-3 rounded-xl bg-teal-600 hover:bg-teal-700 disabled:opacity-50 text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-all shadow-md shadow-teal-600/20 cursor-pointer min-h-[48px] active:scale-98"
+              title="Complete sale & download official PDF Tax Invoice"
             >
-              <Printer className="w-4 h-4 text-slate-600 dark:text-slate-300" />
-              <span>🖨️ Print Receipt</span>
+              <FileDown className="w-4 h-4" />
+              <span>📄 PDF Bill</span>
             </button>
 
-            {/* Button 2 (Green): Send WhatsApp Bill */}
+            {/* Button 2 (Emerald): WhatsApp Bill */}
             <button
               type="button"
               id="checkout-send-whatsapp-btn"
               disabled={cartItems.length === 0}
               onClick={handleWhatsAppSendClick}
-              className="py-3 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-black flex items-center justify-center gap-2 transition-all shadow-md shadow-emerald-600/20 cursor-pointer min-h-[48px] active:scale-98"
+              className="py-3 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs sm:text-sm font-black flex items-center justify-center gap-2 transition-all shadow-md shadow-emerald-600/20 cursor-pointer min-h-[48px] active:scale-98"
+              title="Complete sale & send e-Bill on WhatsApp"
             >
               <Send className="w-4 h-4" />
-              <span>💬 Send WhatsApp Bill</span>
+              <span>💬 WhatsApp Bill</span>
             </button>
-
           </div>
-
-          {/* Button 3: Complete & Save Invoice */}
-          <button
-            type="button"
-            id="checkout-complete-sale-btn"
-            disabled={cartItems.length === 0}
-            onClick={handleCompleteSaleClick}
-            className="w-full py-3 px-4 rounded-xl bg-teal-600 hover:bg-teal-700 disabled:opacity-50 text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-all shadow-md shadow-teal-600/20 cursor-pointer min-h-[46px] active:scale-98"
-          >
-            <CheckCircle2 className="w-4 h-4" />
-            <span>✓ Complete & Save Invoice (₹{summary.grandTotal})</span>
-          </button>
-
         </div>
 
       </div>

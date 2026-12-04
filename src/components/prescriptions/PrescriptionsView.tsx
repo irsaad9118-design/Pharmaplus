@@ -45,6 +45,7 @@ export const PrescriptionsView: React.FC<PrescriptionsViewProps> = ({
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [selectedRxForLabel, setSelectedRxForLabel] = useState<Prescription | null>(null);
   const [isLabelModalOpen, setIsLabelModalOpen] = useState<boolean>(false);
+  const [confirmDeleteRxId, setConfirmDeleteRxId] = useState<string | null>(null);
 
   const STATUS_TABS: { id: string; label: string; count?: number }[] = [
     { id: 'all', label: 'All Prescriptions', count: prescriptions.length },
@@ -321,17 +322,36 @@ export const PrescriptionsView: React.FC<PrescriptionsViewProps> = ({
                       </button>
                     )}
 
-                    <button
-                      onClick={() => {
-                        if (confirm(`Remove prescription ${rx.rxNumber}?`)) {
-                          deletePrescription(rx.id);
-                        }
-                      }}
-                      className="text-slate-400 hover:text-rose-600 p-1.5 rounded-lg hover:bg-rose-50 transition-colors"
-                      title="Archive prescription"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                    {confirmDeleteRxId === rx.id ? (
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            deletePrescription(rx.id);
+                            setConfirmDeleteRxId(null);
+                          }}
+                          className="px-2 py-1 bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold rounded-lg transition-colors cursor-pointer"
+                        >
+                          Remove
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteRxId(null)}
+                          className="px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-600 text-[11px] font-semibold rounded-lg transition-colors cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteRxId(rx.id)}
+                        className="text-slate-400 hover:text-rose-600 p-1.5 rounded-lg hover:bg-rose-50 transition-colors cursor-pointer"
+                        title="Archive prescription"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                   </div>
                 </div>
 

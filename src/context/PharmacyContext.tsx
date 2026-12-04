@@ -127,7 +127,7 @@ interface PharmacyContextType {
   deletePatient: (id: string) => void;
   getPatientById: (id: string) => Patient | undefined;
   addChronicMedication: (patientId: string, med: any) => void;
-  sendWhatsAppRefillReminder: (patientId: string, medId?: string, customNote?: string) => string;
+  sendWhatsAppRefillReminder: (patientId: string, medId?: string, customNote?: string, messageOverride?: string) => string;
   sendAllCustomersMedicineReminders: (targetCohort?: 'all' | 'due_and_overdue' | 'overdue_only', customNote?: string) => BulkReminderResult;
   isBulkReminderModalOpen: boolean;
   setIsBulkReminderModalOpen: (open: boolean) => void;
@@ -156,12 +156,22 @@ interface PharmacyContextType {
   lastMergeBanner: MergeBannerData | null;
   setLastMergeBanner: (banner: MergeBannerData | null) => void;
 
-  // 90-Day Expiry Engine Actions
+  // 90-Day Expiry Engine Actions & Daily Expiry Notifications
   getExpiryTier: (expiryDate: string) => ExpiryAlertTier;
   getDaysUntilExpiry: (expiryDate: string) => number;
   applyNearExpiryDiscount: (id: string, discountPercent: number) => void;
   createDebitNoteReturn: (supplierName: string, items: { inventoryId: string; quantity: number; reason: string }[], notes?: string) => DebitNote;
   quarantineItem: (id: string, reason: string) => void;
+  dailyExpiryNotificationEnabled: boolean;
+  setDailyExpiryNotificationEnabled: (enabled: boolean) => void;
+  isDailyExpiryBannerDismissed: boolean;
+  dismissDailyExpiryBanner: () => void;
+  runDailyExpiryCheck: (force?: boolean) => { expiredCount: number; nearExpiryCount: number; expiredItems: MedicationInventory[] };
+  quarantineAllExpired: () => number;
+  expiredItemsCount: number;
+  criticalExpiringCount: number;
+  expiredItemsList: MedicationInventory[];
+  addSampleExpiredItem: () => void;
 
   // Prescriber Actions
   addPrescriber: (prescriber: Omit<Prescriber, 'id'>) => Prescriber;
@@ -946,7 +956,7 @@ export const PharmacyProvider: React.FC<{ children: ReactNode }> = ({ children }
     });
   };
 
-  const sendWhatsAppRefillReminder = (patientId: string, medId?: string, customNote?: string): string => {
+  const sendWhatsAppRefillReminder = (patientId: string, medId?: string, customNote?: string, messageOverride?: string): string => {
     const patient = patients.find(p => p.id === patientId);
     if (!patient) return '';
 
@@ -954,18 +964,21 @@ export const PharmacyProvider: React.FC<{ children: ReactNode }> = ({ children }
       ? patient.chronicMedications.find(m => m.id === medId)
       : patient.chronicMedications[0];
 
-    const cleanPhone = patient.phone.replace(/[^0-9]/g, '');
+    const rawDigits = patient.phone.replace(/[^0-9]/g, '');
+    const cleanPhone = rawDigits.length === 10 ? `91${rawDigits}` : rawDigits;
     const medName = med ? med.medicineName : 'your regular chronic medications';
     const dueDate = med ? med.nextRefillDueDate : 'soon';
+    const storeName = shopSettings?.storeName || shopSettings?.shopName || 'PharmPulse Medical & Pharmacy';
+    const storePhone = shopSettings?.phone || '+91 98765 43210';
 
-    const defaultMsg = `Hello ${patient.firstName} 👋, This is a friendly reminder from *PharmPulse Medical & Pharmacy*.
+    const defaultMsg = messageOverride || `Hello ${patient.firstName} 👋, This is a friendly reminder from *${storeName}*.
 
 Your monthly refill for *${medName}* is scheduled for *${dueDate}*. 
 
 💊 We have your fresh batch ready at our dispensary rack. 
 Reply *YES* to confirm ready-for-pickup, or text *DELIVER* with your address for fast doorstep delivery.
 
-📞 Pharmacy Desk: +1 (555) 900-MEDS
+📞 Pharmacy Desk: ${storePhone}
 Stay healthy! ${customNote ? `\n\n*Note:* ${customNote}` : ''}`;
 
     const encodedMsg = encodeURIComponent(defaultMsg);
@@ -1781,6 +1794,200 @@ Stay healthy and take care!${customNote ? `\n\n*Note:* ${customNote}` : ''}`;
       message: `${target?.brandName} moved to Quarantine Bay. Blocked from POS billing.`
     });
   };
+
+  // Daily Expiry Notification State & Engine
+  const [dailyExpiryNotificationEnabled, setDailyExpiryNotificationEnabled] = useState<boolean>(() => {
+    const saved = localStorage.getItem(`pharmpulse_${storeId}_daily_expiry_enabled`);
+    return saved !== null ? saved === 'true' : true;
+  });
+
+  const [isDailyExpiryBannerDismissed, setIsDailyExpiryBannerDismissed] = useState<boolean>(() => {
+    const todayKey = new Date().toISOString().substring(0, 10);
+    return localStorage.getItem(`pharmpulse_${storeId}_daily_expiry_dismissed_${todayKey}`) === 'true';
+  });
+
+  // Expired Items List (not quarantined and daysUntilExpiry <= 0)
+  const expiredItemsList = useMemo(() => {
+    return (inventory || []).filter(item => {
+      if (!item || item.quarantined) return false;
+      const days = getDaysUntilExpiry(item.expirationDate);
+      return days <= 0;
+    });
+  }, [inventory]);
+
+  const expiredItemsCount = expiredItemsList.length;
+
+  // Critical expiring items (1 to 30 days)
+  const criticalExpiringCount = useMemo(() => {
+    return (inventory || []).filter(item => {
+      if (!item || item.quarantined) return false;
+      const days = getDaysUntilExpiry(item.expirationDate);
+      return days > 0 && days <= 30;
+    });
+  }, [inventory]).length;
+
+  const dismissDailyExpiryBanner = () => {
+    const todayKey = new Date().toISOString().substring(0, 10);
+    localStorage.setItem(`pharmpulse_${storeId}_daily_expiry_dismissed_${todayKey}`, 'true');
+    setIsDailyExpiryBannerDismissed(true);
+  };
+
+  const runDailyExpiryCheck = (force: boolean = false) => {
+    const todayKey = new Date().toISOString().substring(0, 10);
+    const lastCheckDate = localStorage.getItem(`pharmpulse_${storeId}_last_daily_expiry_check_date`);
+    
+    const count = expiredItemsList.length;
+    const criticalCount = criticalExpiringCount;
+
+    if (force || lastCheckDate !== todayKey) {
+      if (count > 0) {
+        setIsDailyExpiryBannerDismissed(false);
+        localStorage.removeItem(`pharmpulse_${storeId}_daily_expiry_dismissed_${todayKey}`);
+        addToast({
+          type: 'error',
+          title: '🚨 Daily Expiry Alert',
+          message: `Daily Scan: Found ${count} expired medicine batch(es) and ${criticalCount} expiring within 30 days.`
+        });
+      } else if (force) {
+        addToast({
+          type: 'success',
+          title: 'Daily Expiry Check Passed',
+          message: `Zero expired medicines detected on dispensing shelves.`
+        });
+      }
+      localStorage.setItem(`pharmpulse_${storeId}_last_daily_expiry_check_date`, todayKey);
+    }
+
+    return {
+      expiredCount: count,
+      nearExpiryCount: criticalCount,
+      expiredItems: expiredItemsList
+    };
+  };
+
+  const quarantineAllExpired = (): number => {
+    const expiredIds = new Set(expiredItemsList.map(i => i.id));
+    if (expiredIds.size === 0) {
+      addToast({
+        type: 'info',
+        title: 'No Expired Stock',
+        message: 'No unquarantined expired medicines found.'
+      });
+      return 0;
+    }
+
+    setInventory(prev => prev.map(item => {
+      if (!expiredIds.has(item.id)) return item;
+      return {
+        ...item,
+        quarantined: true,
+        rackNumber: 'Quarantine Bay',
+        shelfRow: 'Shelf Q',
+        boxBin: 'Biohazard Box 99',
+        locationShelf: 'Quarantine Bay • Biohazard Box 99'
+      };
+    }));
+
+    logActivity(
+      'Daily Expiry Quarantine',
+      `Quarantined ${expiredIds.size} expired medicine(s) to Quarantine Bay following daily expiry alert.`,
+      'Expiry'
+    );
+
+    addToast({
+      type: 'success',
+      title: 'Expired Stock Quarantined',
+      message: `Successfully moved ${expiredIds.size} expired item(s) to Quarantine Bay. POS sales blocked.`
+    });
+
+    setIsDailyExpiryBannerDismissed(true);
+    return expiredIds.size;
+  };
+
+  const addSampleExpiredItem = () => {
+    const sampleId = 'inv-exp-' + Date.now();
+    const newExpiredItem: MedicationInventory = {
+      id: sampleId,
+      ndc: '00093-9999-01',
+      brandName: 'Cough-Relief Syrup 100ml',
+      genericName: 'Dextromethorphan + CPM',
+      saltComposition: 'Dextromethorphan 10mg + Chlorpheniramine 2mg',
+      strength: '10mg/2mg',
+      dosageForm: 'Syrup',
+      category: 'Respiratory',
+      scheduleClass: 'OTC',
+      batchNumber: 'EXP-' + Math.floor(1000 + Math.random() * 9000),
+      mfgDate: '2024-08-01',
+      expirationDate: '2026-08-10', // Expired
+      mrp: 45.00,
+      purchaseRate: 20.00,
+      costPrice: 20.00,
+      sellingPrice: 40.00,
+      stockQuantity: 10,
+      batches: [
+        {
+          id: `batch-${sampleId}`,
+          batchNumber: 'EXP-' + Math.floor(1000 + Math.random() * 9000),
+          expirationDate: '2026-08-10',
+          mfgDate: '2024-08-01',
+          stockQuantity: 10,
+          mrp: 45.00,
+          purchaseRate: 20.00,
+          addedAt: '2024-08-01'
+        }
+      ],
+      unit: 'Bottles (100ml)',
+      packSize: 1,
+      reorderLevel: 10,
+      minAlertLevel: 5,
+      gstRate: 12,
+      hsnCode: '30049099',
+      supplierName: 'Abbott Healthcare',
+      supplierContact: '+1 (800) 555-1100',
+      rackNumber: 'Rack C',
+      shelfRow: 'Shelf 1',
+      boxBin: 'Bin 05',
+      locationShelf: 'Rack C • Shelf 1 • Bin 05',
+      storageCondition: 'Room Temp (15-25°C)',
+      manufacturer: 'Abbott India Ltd',
+      isNearExpiryDiscount: false,
+      discountPercent: 0,
+      quarantined: false,
+      autoReorder: true
+    };
+
+    setInventory(prev => [newExpiredItem, ...prev]);
+    setIsDailyExpiryBannerDismissed(false);
+    addToast({
+      type: 'warning',
+      title: 'Sample Expired Item Added',
+      message: `Added ${newExpiredItem.brandName} (Batch ${newExpiredItem.batchNumber}, Exp: ${newExpiredItem.expirationDate}). Daily alert triggered!`
+    });
+  };
+
+  // Automated Daily Expiry Scan on Startup / Daily Load
+  useEffect(() => {
+    if (!dailyExpiryNotificationEnabled) return;
+    const todayKey = new Date().toISOString().substring(0, 10);
+    const lastCheckDate = localStorage.getItem(`pharmpulse_${storeId}_last_daily_expiry_check_date`);
+
+    if (lastCheckDate !== todayKey) {
+      if (expiredItemsList.length > 0) {
+        setIsDailyExpiryBannerDismissed(false);
+        addToast({
+          type: 'error',
+          title: '🚨 Daily Expiry Alert',
+          message: `Daily Scan: Found ${expiredItemsList.length} expired medicine(s) on dispensary shelves! Quarantine immediately.`
+        });
+      }
+      localStorage.setItem(`pharmpulse_${storeId}_last_daily_expiry_check_date`, todayKey);
+    }
+  }, [dailyExpiryNotificationEnabled, expiredItemsList.length, storeId]);
+
+  // Persist dailyExpiryNotificationEnabled setting
+  useEffect(() => {
+    localStorage.setItem(`pharmpulse_${storeId}_daily_expiry_enabled`, String(dailyExpiryNotificationEnabled));
+  }, [dailyExpiryNotificationEnabled, storeId]);
 
   // Prescription Actions
   const addPrescription = (rxData: Omit<Prescription, 'id' | 'rxNumber'>): Prescription => {
@@ -2619,14 +2826,14 @@ Stay healthy and take care!${customNote ? `\n\n*Note:* ${customNote}` : ''}`;
   // AI Helpers
   const screenInteractions = async (meds: string[], allergies: string[], conditions: string[], newRx?: string): Promise<ClinicalScreeningResult | null> => {
     try {
-      const response = await fetch('/api/clinical/screen', {
+      const response = await fetch('/api/gemini/screen-interactions', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ medications: meds, allergies, conditions, newMedication: newRx })
+        body: JSON.stringify({ medications: meds, allergies, conditions, newRx })
       });
       if (!response.ok) throw new Error('Clinical screening request failed');
       const data = await response.json();
-      return data.result;
+      return data.analysis || data.result || null;
     } catch (e) {
       console.warn('Using client-side fallback screening logic:', e);
       // Realistic Fallback Screening
@@ -2678,7 +2885,7 @@ Stay healthy and take care!${customNote ? `\n\n*Note:* ${customNote}` : ''}`;
 
   const generatePatientGuide = async (medName: string, dosage: string, sig: string, patientName: string, lang: string, condition?: string) => {
     try {
-      const res = await fetch('/api/clinical/patient-guide', {
+      const res = await fetch('/api/gemini/patient-guide', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ medicationName: medName, dosage, sig, patientName, targetLanguage: lang, condition })
@@ -2703,7 +2910,7 @@ Stay healthy and take care!${customNote ? `\n\n*Note:* ${customNote}` : ''}`;
 
   const parseSigInstructions = async (rawSig: string, medName?: string) => {
     try {
-      const res = await fetch('/api/clinical/parse-sig', {
+      const res = await fetch('/api/gemini/parse-rx', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ rawSigText: rawSig, medicationName: medName })
@@ -2726,14 +2933,14 @@ Stay healthy and take care!${customNote ? `\n\n*Note:* ${customNote}` : ''}`;
 
   const generateMtmCarePlan = async (patient: Patient, activeRxs: Prescription[]) => {
     try {
-      const res = await fetch('/api/clinical/mtm-plan', {
+      const res = await fetch('/api/gemini/mtm-review', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ patient, activePrescriptions: activeRxs })
+        body: JSON.stringify({ patient, prescriptions: activeRxs })
       });
       if (res.ok) {
         const data = await res.json();
-        return data.plan;
+        return data.mtmPlan || data.plan;
       }
     } catch (e) {
       console.error(e);
@@ -2756,10 +2963,10 @@ Stay healthy and take care!${customNote ? `\n\n*Note:* ${customNote}` : ''}`;
 
   const generateCampaignCopy = async (campaignType: string, tone?: string, medName?: string) => {
     try {
-      const res = await fetch('/api/campaigns/generate-copy', {
+      const res = await fetch('/api/gemini/campaign-copy', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ campaignType, tone, medicationName: medName })
+        body: JSON.stringify({ campaignType, tone, medicationName: medName, pharmacyName: shopSettings?.storeName })
       });
       if (res.ok) {
         const data = await res.json();
@@ -2883,6 +3090,16 @@ Stay healthy and take care!${customNote ? `\n\n*Note:* ${customNote}` : ''}`;
         applyNearExpiryDiscount,
         createDebitNoteReturn,
         quarantineItem,
+        dailyExpiryNotificationEnabled,
+        setDailyExpiryNotificationEnabled,
+        isDailyExpiryBannerDismissed,
+        dismissDailyExpiryBanner,
+        runDailyExpiryCheck,
+        quarantineAllExpired,
+        expiredItemsCount,
+        criticalExpiringCount,
+        expiredItemsList,
+        addSampleExpiredItem,
 
         addPrescriber,
         addPrescriberCommunication,

@@ -670,10 +670,23 @@ export const StoreRemoteConsoleModal: React.FC<StoreRemoteConsoleModalProps> = (
     }
   };
 
-  // Delete Medicine Item
+  // Delete Medicine Item (two-step safe confirmation without native confirm)
+  const pendingDeleteMedRef = React.useRef<string | null>(null);
   const handleDeleteMedicine = async (itemId: string, brandName: string) => {
     if (!storeData) return;
-    if (!confirm(`Are you sure you want to remove ${brandName} from ${storeData.storeName}?`)) return;
+    if (pendingDeleteMedRef.current !== itemId) {
+      pendingDeleteMedRef.current = itemId;
+      addToast({
+        type: 'warning',
+        title: 'Confirm Removal',
+        message: `Tap delete again within 6 seconds to remove ${brandName} from ${storeData.storeName}.`
+      });
+      setTimeout(() => {
+        if (pendingDeleteMedRef.current === itemId) pendingDeleteMedRef.current = null;
+      }, 6000);
+      return;
+    }
+    pendingDeleteMedRef.current = null;
 
     try {
       const res = await fetch(`/api/admin/stores/${storeData.storeId}/inventory/${itemId}`, {

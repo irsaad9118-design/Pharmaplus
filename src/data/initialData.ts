@@ -315,6 +315,56 @@ export const INITIAL_PATIENTS: Patient[] = [
 ];
 
 export const INITIAL_INVENTORY: MedicationInventory[] = [
+  // 0. Sample Expired Stock (Alert Validation)
+  {
+    id: 'inv-exp-1',
+    ndc: '00093-4122-15',
+    brandName: 'Amoxil 250mg Susp',
+    genericName: 'Amoxicillin Oral Suspension',
+    saltComposition: 'Amoxicillin 250mg / 5ml',
+    strength: '250mg/5ml',
+    dosageForm: 'Suspension',
+    category: 'Antibiotics',
+    scheduleClass: 'Rx',
+    batchNumber: 'AMX-7719B',
+    mfgDate: '2024-08-01',
+    expirationDate: '2026-08-10', // EXPIRED: Expired 13 days ago relative to 2026-08-23!
+    mrp: 65.00,
+    purchaseRate: 32.00,
+    costPrice: 32.00,
+    sellingPrice: 58.00,
+    stockQuantity: 12,
+    batches: [
+      {
+        id: 'batch-inv-exp-1',
+        batchNumber: 'AMX-7719B',
+        expirationDate: '2026-08-10',
+        mfgDate: '2024-08-01',
+        stockQuantity: 12,
+        mrp: 65.00,
+        purchaseRate: 32.00,
+        addedAt: '2024-08-01'
+      }
+    ],
+    unit: 'Bottles (100ml)',
+    packSize: 1,
+    reorderLevel: 15,
+    minAlertLevel: 10,
+    gstRate: 12,
+    hsnCode: '30041010',
+    supplierName: 'GlaxoSmithKline Dist',
+    supplierContact: '+1 (800) 555-4752',
+    rackNumber: 'Rack B',
+    shelfRow: 'Shelf 3',
+    boxBin: 'Bin 02',
+    locationShelf: 'Rack B • Shelf 3 • Bin 02',
+    storageCondition: 'Room Temp (15-25°C)',
+    manufacturer: 'GSK Pharmaceuticals Ltd',
+    isNearExpiryDiscount: false,
+    discountPercent: 0,
+    quarantined: false,
+    autoReorder: true
+  },
   // 1. Cardiovascular / Statins (Multiple Brand Substitutes)
   {
     id: 'inv-1',

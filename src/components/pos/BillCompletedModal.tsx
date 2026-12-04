@@ -3,16 +3,13 @@ import {
   CheckCircle2, 
   Send, 
   FileDown, 
-  Printer, 
   Plus, 
   X, 
   Phone, 
-  Check, 
-  Copy, 
   Sparkles,
   ArrowRight,
   ShieldCheck,
-  Receipt
+  Check
 } from 'lucide-react';
 import { PointOfSaleTransaction } from '../../types/pharmacy';
 import { usePharmacy } from '../../context/PharmacyContext';
@@ -30,20 +27,23 @@ export const BillCompletedModal: React.FC<BillCompletedModalProps> = ({
   isOpen,
   onClose,
   transaction,
-  onNextSale,
-  onOpenThermalReceipt
+  onNextSale
 }) => {
   const { shopSettings, formatWhatsAppInvoice, currentPharmacist, addToast } = usePharmacy();
   
   const [phoneNumberInput, setPhoneNumberInput] = useState('');
   const [isEditingPhone, setIsEditingPhone] = useState(false);
-  const [copiedUpi, setCopiedUpi] = useState(false);
+  const [hasSentWhatsApp, setHasSentWhatsApp] = useState(false);
+  const [hasDownloadedPdf, setHasDownloadedPdf] = useState(false);
 
   useEffect(() => {
     if (transaction) {
       const existingPhone = transaction.customerPhone || transaction.contactNumber || (transaction as any).patientPhone || '';
-      setPhoneNumberInput(existingPhone.replace(/\D/g, '').slice(-10));
-      setIsEditingPhone(!existingPhone || existingPhone.replace(/\D/g, '').length < 10);
+      const digits = existingPhone.replace(/\D/g, '').slice(-10);
+      setPhoneNumberInput(digits);
+      setIsEditingPhone(!digits || digits.length < 10);
+      setHasSentWhatsApp(false);
+      setHasDownloadedPdf(false);
     }
   }, [transaction]);
 
@@ -55,66 +55,52 @@ export const BillCompletedModal: React.FC<BillCompletedModalProps> = ({
   const paymentMode = transaction.paymentMode || (transaction as any).paymentMethod || 'Cash';
   const totalItemsCount = (transaction.items || []).reduce((sum, it) => sum + Number(it.quantity || 1), 0);
   const storeName = (shopSettings?.storeName || shopSettings?.shopName || 'PHARMPULSE HEALTHCARE').toUpperCase();
-  const upiId = shopSettings?.upiId || 'irsaad9118@okhdfcbank';
 
-  // 1. One-tap WhatsApp Dispatch
+  // 1. WhatsApp Bill Dispatch
   const handleSendWhatsApp = () => {
     const cleanDigits = phoneNumberInput.replace(/\D/g, '');
     const effectivePhone = cleanDigits.length >= 10 ? cleanDigits.slice(-10) : undefined;
     const { waUrl } = formatWhatsAppInvoice(transaction, effectivePhone);
     window.open(waUrl, '_blank', 'noopener,noreferrer');
+    setHasSentWhatsApp(true);
     
     addToast({
       type: 'success',
-      title: 'WhatsApp Invoice Ready',
+      title: 'WhatsApp Bill Dispatched',
       message: effectivePhone 
-        ? `Tax invoice dispatched to +91 ${effectivePhone}` 
-        : 'Opened WhatsApp share tray for receipt dispatch.'
+        ? `e-Bill message opened for +91 ${effectivePhone}` 
+        : 'Opened WhatsApp share tray for bill dispatch.'
     });
   };
 
-  // 2. Re-download PDF
-  const handleRedownloadPdf = () => {
+  // 2. PDF Bill Download
+  const handleDownloadPdf = () => {
     try {
       generateInvoicePdf({
         transaction,
         shopSettings,
-        cashierName: (transaction.pharmacistName || currentPharmacist || 'Pharmacist On Duty').split(',')[0]
+        cashierName: (transaction.pharmacistName || currentPharmacist || 'Pharmacist').split(',')[0]
       });
+      setHasDownloadedPdf(true);
       addToast({
         type: 'success',
-        title: 'Invoice PDF Downloaded',
-        message: `Standard Pharmacy Tax Invoice ${invoiceNo} downloaded successfully.`
+        title: 'PDF Bill Downloaded',
+        message: `Standard Pharmacy Tax Invoice ${invoiceNo} downloaded.`
       });
     } catch (err) {
       console.error('PDF error:', err);
       addToast({
         type: 'error',
-        title: 'PDF Generation Failed',
+        title: 'PDF Generation Error',
         message: 'Could not generate PDF invoice.'
       });
     }
   };
 
-  // 3. Thermal Print Direct
-  const handleThermalPrint = () => {
-    if (onOpenThermalReceipt) {
-      onOpenThermalReceipt();
-    } else {
-      window.print();
-    }
-  };
-
-  // 4. Next Sale
+  // 3. Next Sale
   const handleNextSaleClick = () => {
     onClose();
     onNextSale();
-  };
-
-  const handleCopyUpi = () => {
-    navigator.clipboard.writeText(upiId);
-    setCopiedUpi(true);
-    setTimeout(() => setCopiedUpi(false), 2000);
   };
 
   return (
@@ -124,21 +110,19 @@ export const BillCompletedModal: React.FC<BillCompletedModalProps> = ({
     >
       <div className="bg-white dark:bg-slate-900 rounded-3xl max-w-md w-full border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden flex flex-col max-h-[94vh] animate-in zoom-in-95 duration-200">
         
-        {/* Top Header Banner */}
-        <div className="p-4 bg-emerald-600 dark:bg-emerald-700 text-white flex items-center justify-between shrink-0 relative overflow-hidden">
-          <div className="absolute -right-6 -bottom-6 w-24 h-24 bg-white/10 rounded-full blur-sm pointer-events-none" />
-          
+        {/* Clean Green Header */}
+        <div className="p-4 bg-gradient-to-r from-emerald-600 to-teal-600 text-white flex items-center justify-between shrink-0 relative overflow-hidden">
           <div className="flex items-center gap-3 relative z-10">
             <div className="w-10 h-10 rounded-2xl bg-white/20 backdrop-blur-xs text-white flex items-center justify-center shadow-inner">
               <CheckCircle2 className="w-6 h-6 text-white" />
             </div>
             <div>
               <div className="flex items-center gap-1.5">
-                <span className="font-black text-sm sm:text-base leading-tight">Bill Completed Successfully!</span>
+                <span className="font-black text-base leading-tight">Bill Completed!</span>
                 <Sparkles className="w-3.5 h-3.5 text-emerald-200" />
               </div>
-              <p className="text-[11px] text-emerald-100 font-medium font-mono">
-                Invoice Generated & Saved ({invoiceNo})
+              <p className="text-xs text-emerald-100 font-mono mt-0.5">
+                Invoice {invoiceNo}
               </p>
             </div>
           </div>
@@ -155,65 +139,52 @@ export const BillCompletedModal: React.FC<BillCompletedModalProps> = ({
         {/* Content Body */}
         <div className="p-4 sm:p-5 overflow-y-auto flex-1 space-y-4">
           
-          {/* Card: Invoice Summary Info */}
-          <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-2.5">
+          {/* Bill Summary Card */}
+          <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 space-y-2">
             <div className="flex items-center justify-between">
-              <span className="text-xs text-slate-500 dark:text-slate-400 font-medium">Billed Customer:</span>
+              <span className="text-xs text-slate-500 dark:text-slate-400 font-medium">Customer:</span>
               <span className="text-xs font-bold text-slate-900 dark:text-white truncate max-w-[180px]">
                 {customerName}
               </span>
             </div>
 
             <div className="flex items-center justify-between">
-              <span className="text-xs text-slate-500 dark:text-slate-400 font-medium">Dispensed Medicines:</span>
+              <span className="text-xs text-slate-500 dark:text-slate-400 font-medium">Items Billed:</span>
               <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                {transaction.items?.length || 0} items ({totalItemsCount} units)
-              </span>
-            </div>
-
-            <div className="flex items-center justify-between">
-              <span className="text-xs text-slate-500 dark:text-slate-400 font-medium">Payment Mode:</span>
-              <span className="text-xs font-bold px-2 py-0.5 rounded-md bg-teal-100 dark:bg-teal-950/80 text-teal-800 dark:text-teal-300 border border-teal-200 dark:border-teal-800">
-                {paymentMode} (Paid)
+                {transaction.items?.length || 0} items ({totalItemsCount} units) • {paymentMode}
               </span>
             </div>
 
             <div className="pt-2 border-t border-slate-200 dark:border-slate-700 flex items-center justify-between">
-              <span className="text-xs font-bold text-slate-900 dark:text-white">Grand Total Amount:</span>
-              <span className="text-lg sm:text-xl font-black text-emerald-600 dark:text-emerald-400 font-mono">
+              <span className="text-xs font-bold text-slate-700 dark:text-slate-300">Grand Total:</span>
+              <span className="text-2xl font-black text-emerald-600 dark:text-emerald-400 font-mono">
                 ₹{grandTotal.toFixed(2)}
               </span>
             </div>
           </div>
 
-          {/* Quick PDF Auto-Downloaded Status Pill */}
-          <div className="p-2.5 rounded-xl bg-teal-50 dark:bg-teal-950/40 border border-teal-200 dark:border-teal-800 flex items-center gap-2 text-teal-800 dark:text-teal-300 text-xs">
-            <ShieldCheck className="w-4 h-4 shrink-0 text-teal-600 dark:text-teal-400" />
-            <span className="font-medium">
-              Standard Tax Invoice PDF (<strong className="font-mono">Invoice_{invoiceNo.replace('#', '')}.pdf</strong>) auto-downloaded.
-            </span>
-          </div>
+          {/* THE 2 ONLY BILL ACTIONS */}
+          <div className="space-y-3 pt-1">
+            
+            {/* 1. WHATSAPP BILL (Simple & Direct) */}
+            <div className="p-3.5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border-2 border-emerald-400/80 dark:border-emerald-700 shadow-xs space-y-2.5">
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-bold text-emerald-950 dark:text-emerald-200 flex items-center gap-1.5">
+                  <Phone className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                  <span>WhatsApp Mobile Number</span>
+                </label>
+                {phoneNumberInput && !isEditingPhone && (
+                  <button
+                    type="button"
+                    onClick={() => setIsEditingPhone(true)}
+                    className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400 hover:underline cursor-pointer"
+                  >
+                    Edit
+                  </button>
+                )}
+              </div>
 
-          {/* Customer WhatsApp Mobile Input & Instant 1-Tap Share Button */}
-          <div className="space-y-2 p-3.5 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-700/60 shadow-xs">
-            <div className="flex items-center justify-between">
-              <label className="text-xs font-bold text-emerald-950 dark:text-emerald-200 flex items-center gap-1.5">
-                <Phone className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                Customer WhatsApp Mobile:
-              </label>
-              {phoneNumberInput && !isEditingPhone && (
-                <button
-                  type="button"
-                  onClick={() => setIsEditingPhone(true)}
-                  className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400 hover:underline cursor-pointer"
-                >
-                  Change
-                </button>
-              )}
-            </div>
-
-            <div className="flex items-center gap-2">
-              <div className="relative flex-1">
+              <div className="relative">
                 <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">
                   +91
                 </span>
@@ -226,81 +197,61 @@ export const BillCompletedModal: React.FC<BillCompletedModalProps> = ({
                   className="w-full pl-11 pr-3 py-2 bg-white dark:bg-slate-900 border border-emerald-300 dark:border-emerald-700 rounded-xl text-xs font-bold text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                 />
               </div>
+
+              <button
+                type="button"
+                id="share-bill-whatsapp-btn"
+                onClick={handleSendWhatsApp}
+                className="w-full py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 active:scale-98 text-white font-black text-sm flex items-center justify-center gap-2 shadow-md shadow-emerald-700/25 cursor-pointer transition-all"
+              >
+                <Send className="w-4 h-4" />
+                <span>{hasSentWhatsApp ? '✓ Sent! Resend WhatsApp Bill' : '💬 Send WhatsApp Bill'}</span>
+              </button>
             </div>
 
-            {/* Instant 1-Tap "Share Bill on WhatsApp" Button */}
-            <button
-              type="button"
-              id="share-bill-whatsapp-btn"
-              onClick={handleSendWhatsApp}
-              className="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 active:scale-98 text-white text-xs font-black flex items-center justify-center gap-2 shadow-md shadow-emerald-700/30 cursor-pointer transition-all border border-emerald-400/30"
-            >
-              <Send className="w-4 h-4 text-white" />
-              <span>Share Bill on WhatsApp</span>
-            </button>
+            {/* 2. PDF BILL (Standard Tax Invoice) */}
+            <div className="p-3.5 rounded-2xl bg-teal-50 dark:bg-teal-950/40 border-2 border-teal-400/80 dark:border-teal-700 shadow-xs space-y-2">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-bold text-teal-950 dark:text-teal-200 flex items-center gap-1.5">
+                  <ShieldCheck className="w-4 h-4 text-teal-600 dark:text-teal-400" />
+                  <span>Official GST Tax Invoice (PDF)</span>
+                </span>
+                <span className="text-[10px] font-mono text-teal-700 dark:text-teal-300 font-semibold">
+                  A4 / 80mm Ready
+                </span>
+              </div>
 
-            <p className="text-[10px] text-emerald-800 dark:text-emerald-300/80 text-center">
-              Formats the bill into a clean receipt message with store name, items, batch, total, and payment mode.
-            </p>
-          </div>
+              <button
+                type="button"
+                id="modal-download-pdf-btn"
+                onClick={handleDownloadPdf}
+                className="w-full py-3 px-4 rounded-xl bg-teal-600 hover:bg-teal-500 active:scale-98 text-white font-black text-sm flex items-center justify-center gap-2 shadow-md shadow-teal-700/25 cursor-pointer transition-all"
+              >
+                <FileDown className="w-4 h-4" />
+                <span>{hasDownloadedPdf ? '✓ Downloaded! Download Again' : '📄 Download PDF Bill'}</span>
+              </button>
+            </div>
 
-          {/* Action Grid: Re-download PDF & Thermal Print */}
-          <div className="grid grid-cols-2 gap-2.5">
-            {/* Button: Re-download PDF */}
-            <button
-              type="button"
-              id="modal-redownload-pdf-btn"
-              onClick={handleRedownloadPdf}
-              className="py-2.5 px-3 rounded-xl bg-white hover:bg-slate-50 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-slate-700 text-xs font-bold flex items-center justify-center gap-1.5 transition-all active:scale-98 cursor-pointer shadow-2xs"
-            >
-              <FileDown className="w-4 h-4 text-teal-600 dark:text-teal-400" />
-              <span>📄 Re-download PDF</span>
-            </button>
-
-            {/* Button: Thermal Print */}
-            <button
-              type="button"
-              id="modal-thermal-print-btn"
-              onClick={handleThermalPrint}
-              className="py-2.5 px-3 rounded-xl bg-white hover:bg-slate-50 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-slate-700 text-xs font-bold flex items-center justify-center gap-1.5 transition-all active:scale-98 cursor-pointer shadow-2xs"
-            >
-              <Printer className="w-4 h-4 text-slate-700 dark:text-slate-300" />
-              <span>🖨️ Thermal Print</span>
-            </button>
           </div>
 
         </div>
 
-        {/* Bottom Prominent Action: Next Sale / New Bill */}
+        {/* Bottom Action: Next Sale */}
         <div className="p-4 bg-slate-50 dark:bg-slate-900/90 border-t border-slate-200 dark:border-slate-800 space-y-2 shrink-0">
-          
           <button
             type="button"
             id="modal-next-sale-btn"
             onClick={handleNextSaleClick}
-            className="w-full py-3.5 px-4 rounded-2xl bg-teal-600 hover:bg-teal-700 active:scale-98 text-white font-black text-sm flex items-center justify-center gap-2 transition-all shadow-lg shadow-teal-600/25 cursor-pointer"
+            className="w-full py-3 px-4 rounded-2xl bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-100 text-white dark:text-slate-900 font-black text-sm flex items-center justify-center gap-2 transition-all shadow-md cursor-pointer active:scale-98"
           >
             <Plus className="w-4 h-4" />
-            <span>➕ Next Sale / New Bill</span>
+            <span>Start Next Bill</span>
             <ArrowRight className="w-4 h-4 ml-1" />
           </button>
 
-          <div className="flex items-center justify-between text-[10px] text-slate-500 dark:text-slate-400 px-1 pt-1">
-            <span>{storeName}</span>
-            {upiId && (
-              <div className="flex items-center gap-1">
-                <span>UPI: {upiId}</span>
-                <button
-                  type="button"
-                  onClick={handleCopyUpi}
-                  className="text-teal-600 hover:underline cursor-pointer"
-                >
-                  {copiedUpi ? <Check className="w-2.5 h-2.5 text-emerald-600" /> : <Copy className="w-2.5 h-2.5" />}
-                </button>
-              </div>
-            )}
-          </div>
-
+          <p className="text-[10px] text-center text-slate-400 font-medium">
+            {storeName} • Dispensed by Pharmacist On Duty
+          </p>
         </div>
 
       </div>

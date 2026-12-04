@@ -29,7 +29,6 @@ export const LoginScreen: React.FC = () => {
     register, 
     isLoading, 
     navigateToSuperAdmin, 
-    superAdminLogin, 
     revocationNotice, 
     clearRevocationNotice 
   } = useAuth();
@@ -47,79 +46,30 @@ export const LoginScreen: React.FC = () => {
   const [showForgotPasswordModal, setShowForgotPasswordModal] = useState<boolean>(false);
   const [showMasterPinModal, setShowMasterPinModal] = useState<boolean>(false);
 
-  // Secret Admin Trigger: 5 Consecutive Taps on Pill Logo within 3 seconds
-  const tapCountRef = useRef<number>(0);
-  const tapTimerRef = useRef<NodeJS.Timeout | null>(null);
+  // Silent Long-Press Only Trigger (2.5 seconds) — completely silent so normal taps do nothing
+  const holdTimerRef = useRef<number | null>(null);
+  const SILENT_HOLD_DURATION_MS = 2500;
 
-  const handleLogoSecretTap = () => {
-    tapCountRef.current += 1;
-
-    if (tapTimerRef.current) {
-      clearTimeout(tapTimerRef.current);
-    }
-
-    if (tapCountRef.current >= 5) {
-      // Secret 5-Tap Triggered!
-      tapCountRef.current = 0;
-      if (typeof navigator !== 'undefined' && navigator.vibrate) {
-        navigator.vibrate([100, 50, 150]);
-      }
-      setShowMasterPinModal(true);
-    } else {
-      // 3-second rolling window for 5 consecutive taps
-      tapTimerRef.current = setTimeout(() => {
-        tapCountRef.current = 0;
-      }, 3000);
-    }
-  };
-
-  // 3-Second Long Press on Brand Icon to Trigger Super Admin Gateway (Alternative gesture)
-  const [holdProgress, setHoldProgress] = useState<number>(0);
-  const [isHolding, setIsHolding] = useState<boolean>(false);
-  const holdTimerRef = useRef<NodeJS.Timeout | null>(null);
-  const progressIntervalRef = useRef<NodeJS.Timeout | null>(null);
-  const HOLD_DURATION_MS = 3000;
-
-  const startHold = (e: React.SyntheticEvent) => {
-    setIsHolding(true);
-    setHoldProgress(0);
-
-    const startTime = Date.now();
-
-    progressIntervalRef.current = setInterval(() => {
-      const elapsed = Date.now() - startTime;
-      const progress = Math.min(100, Math.round((elapsed / HOLD_DURATION_MS) * 100));
-      setHoldProgress(progress);
-    }, 50);
-
-    holdTimerRef.current = setTimeout(() => {
-      cleanupHold();
-      if (typeof navigator !== 'undefined' && navigator.vibrate) {
-        navigator.vibrate([100, 50, 150]);
-      }
-      setShowMasterPinModal(true);
-    }, HOLD_DURATION_MS);
-  };
-
-  const cleanupHold = () => {
-    if (holdTimerRef.current) {
-      clearTimeout(holdTimerRef.current);
+  const cancelSilentHold = () => {
+    if (holdTimerRef.current !== null) {
+      window.clearTimeout(holdTimerRef.current);
       holdTimerRef.current = null;
     }
-    if (progressIntervalRef.current) {
-      clearInterval(progressIntervalRef.current);
-      progressIntervalRef.current = null;
-    }
-    setIsHolding(false);
-    setHoldProgress(0);
+  };
+
+  const startSilentHold = (e: React.PointerEvent<HTMLDivElement>) => {
+    // Only respond to primary mouse button or touch/pen contact
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    cancelSilentHold();
+    holdTimerRef.current = window.setTimeout(() => {
+      holdTimerRef.current = null;
+      setShowMasterPinModal(true);
+    }, SILENT_HOLD_DURATION_MS);
   };
 
   useEffect(() => {
     return () => {
-      cleanupHold();
-      if (tapTimerRef.current) {
-        clearTimeout(tapTimerRef.current);
-      }
+      cancelSilentHold();
     };
   }, []);
 
@@ -159,26 +109,7 @@ export const LoginScreen: React.FC = () => {
     setIsSubmitting(true);
 
     try {
-      // 1. Check Super Admin Master Credentials:
-      // (storeId.toLowerCase() === 'admin' || storeId === '1417' || storeId === '1817') AND (password === 'admin@RK' || password === '1417' || password === '1817')
-      const isSuperAdminId = cleanId.toLowerCase() === 'admin' || cleanId === '1417' || cleanId === '1817' || cleanId.toLowerCase() === 'admin@pharmpulse.com' || cleanId.toLowerCase() === 'masteradmin';
-      const isSuperAdminPass = cleanPass === 'admin@RK' || cleanPass.toLowerCase() === 'admin@rk' || cleanPass === '1417' || cleanPass === '1817' || cleanPass === 'MasterAdmin@2026';
-
-      if (isSuperAdminId && isSuperAdminPass) {
-        const adminRes = await superAdminLogin(cleanId, cleanPass);
-        if (adminRes.success) {
-          addToast({
-            type: 'success',
-            title: 'Super Admin Access Granted',
-            message: 'Switched to SaaS Master Command Hub'
-          });
-          navigateToSuperAdmin();
-          setIsSubmitting(false);
-          return;
-        }
-      }
-
-      // 2. Chemist Store Login via Multi-tenant Store Authentication
+      // Chemist Store Login via Multi-tenant Store Authentication
       const res = await login({
         identifier: cleanId,
         password: cleanPass
@@ -273,60 +204,23 @@ export const LoginScreen: React.FC = () => {
       {/* Clean Login Screen Card */}
       <div className="w-full max-w-md bg-slate-900/90 backdrop-blur-xl border border-slate-800 rounded-3xl p-6 sm:p-8 shadow-2xl shadow-slate-950/60 relative z-10 space-y-6">
         
-        {/* Brand Icon & Heading with Secret 5-Tap & 3-Second Hold Gate */}
+        {/* Brand Icon & Heading — Silent 2.5s Long-Press Only Trigger */}
         <div className="text-center space-y-2 select-none">
           <div 
             id="login-brand-icon-trigger"
-            onClick={handleLogoSecretTap}
-            onMouseDown={startHold}
-            onMouseUp={cleanupHold}
-            onMouseLeave={cleanupHold}
-            onTouchStart={startHold}
-            onTouchEnd={cleanupHold}
-            onTouchCancel={cleanupHold}
-            className="relative inline-block cursor-pointer group select-none active:scale-95 transition-transform"
-            title="PharmPulse Medical POS"
+            onPointerDown={startSilentHold}
+            onPointerUp={cancelSilentHold}
+            onPointerLeave={cancelSilentHold}
+            onPointerCancel={cancelSilentHold}
+            onContextMenu={(e) => e.preventDefault()}
+            className="relative inline-block select-none touch-none"
           >
-            <div className={`w-14 h-14 rounded-2xl bg-gradient-to-tr from-teal-500 to-emerald-600 flex items-center justify-center mx-auto shadow-lg shadow-teal-900/30 border border-teal-400/20 transition-all ${
-              isHolding ? 'scale-110 ring-4 ring-purple-500 animate-pulse bg-gradient-to-tr from-purple-600 to-indigo-600' : 'group-hover:scale-105'
-            }`}>
+            <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-teal-500 to-emerald-600 flex items-center justify-center mx-auto shadow-lg shadow-teal-900/30 border border-teal-400/20">
               <Pill className="w-7 h-7 text-white" />
             </div>
-
-            {/* Circular Hold Progress Ring */}
-            {isHolding && (
-              <div className="absolute -inset-2 flex items-center justify-center pointer-events-none">
-                <svg className="w-18 h-18 -rotate-90">
-                  <circle
-                    cx="36"
-                    cy="36"
-                    r="30"
-                    className="stroke-purple-900/40 fill-none"
-                    strokeWidth="4"
-                  />
-                  <circle
-                    cx="36"
-                    cy="36"
-                    r="30"
-                    className="stroke-purple-400 fill-none transition-all duration-75 ease-linear"
-                    strokeWidth="4"
-                    strokeDasharray={188.4}
-                    strokeDashoffset={188.4 - (188.4 * holdProgress) / 100}
-                    strokeLinecap="round"
-                  />
-                </svg>
-                <div className="absolute text-[9px] font-black text-purple-300">
-                  {Math.ceil((HOLD_DURATION_MS * (100 - holdProgress)) / 100000)}s
-                </div>
-              </div>
-            )}
           </div>
 
-          <h1 
-            onClick={handleLogoSecretTap}
-            className="text-2xl sm:text-3xl font-black tracking-tight text-white cursor-pointer hover:text-teal-400 transition-colors"
-            title="PharmPulse Medical POS"
-          >
+          <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white">
             PharmPulse
           </h1>
           <p className="text-xs text-slate-400 max-w-xs mx-auto">

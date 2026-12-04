@@ -103,7 +103,11 @@ export const ClinicalScreenerView: React.FC<ClinicalScreenerViewProps> = ({ init
 
   const handleRunScreen = async () => {
     if (medicationsList.length < 1) {
-      alert('Please include at least 1 medication to screen.');
+      addToast({
+        type: 'warning',
+        title: 'No Medications Selected',
+        message: 'Please include at least 1 medication to screen.'
+      });
       return;
     }
 

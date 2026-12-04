@@ -192,10 +192,8 @@ export const WhatsAppRefillServiceComponent: React.FC<WhatsAppRefillServiceCompo
       customNote
     );
 
-    const url = generateWhatsAppUrl(item.patient.phone, finalMsg);
-
-    // Call context dispatch
-    sendWhatsAppRefillReminder(item.patient.id, item.medication.id, customNote);
+    // Call context dispatch with the exact edited/selected template message
+    sendWhatsAppRefillReminder(item.patient.id, item.medication.id, customNote, finalMsg);
 
     // Record in Dispatch Log
     const newLog: RefillDispatchLog = {
@@ -434,6 +432,37 @@ export const WhatsAppRefillServiceComponent: React.FC<WhatsAppRefillServiceCompo
               </button>
             )}
           </div>
+        </div>
+
+        {/* Mobile Sub-Tabs Bar */}
+        <div className="flex sm:hidden items-center gap-1 p-2 bg-teal-950/90 border-b border-teal-800/60 text-[11px] font-bold">
+          <button
+            type="button"
+            onClick={() => setActiveTabSub('queue')}
+            className={`flex-1 py-1.5 px-2 rounded-lg transition-all cursor-pointer ${
+              activeTabSub === 'queue' ? 'bg-white text-teal-900 shadow-xs' : 'text-teal-100'
+            }`}
+          >
+            Queue ({fullQueue.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTabSub('templates')}
+            className={`flex-1 py-1.5 px-2 rounded-lg transition-all cursor-pointer ${
+              activeTabSub === 'templates' ? 'bg-white text-teal-900 shadow-xs' : 'text-teal-100'
+            }`}
+          >
+            Templates ({WHATSAPP_REFILL_TEMPLATES.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTabSub('logs')}
+            className={`flex-1 py-1.5 px-2 rounded-lg transition-all cursor-pointer ${
+              activeTabSub === 'logs' ? 'bg-white text-teal-900 shadow-xs' : 'text-teal-100'
+            }`}
+          >
+            Logs ({dispatchLogs.length})
+          </button>
         </div>
 
         {/* METRICS STATS RIBBON */}

@@ -87,7 +87,11 @@ export const NewPrescriptionModal: React.FC<NewPrescriptionModalProps> = ({
     const prescriber = prescribers.find(d => d.id === selectedPrescriberId);
 
     if (!patient || !prescriber) {
-      alert('Please select both a patient and prescriber.');
+      addToast({
+        type: 'warning',
+        title: 'Selection Required',
+        message: 'Please select both a patient and prescriber.'
+      });
       return;
     }
 

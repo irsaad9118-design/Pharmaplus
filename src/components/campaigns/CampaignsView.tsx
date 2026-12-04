@@ -45,9 +45,19 @@ export const CampaignsView: React.FC = () => {
   const handleGenerateAiCopy = async () => {
     setIsGeneratingCopy(true);
     try {
-      const copy = await generateCampaignCopy(type, targetCohort, aiTone);
+      const copy = await generateCampaignCopy(type, aiTone, targetCohort);
       if (copy) {
-        setMessageTemplate(copy);
+        const resolvedCopy =
+          typeof copy === 'string'
+            ? copy
+            : (channel === 'sms'
+                ? copy.sms || copy.smsText
+                : channel === 'email'
+                ? copy.emailBody || copy.sms
+                : copy.whatsapp || copy.whatsappTemplate || copy.sms || copy.smsText) || '';
+        if (resolvedCopy) {
+          setMessageTemplate(resolvedCopy);
+        }
         addToast({
           type: 'success',
           title: 'AI Campaign Copy Generated',
@@ -62,7 +72,11 @@ export const CampaignsView: React.FC = () => {
   const handleLaunchCampaign = (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim() || !messageTemplate.trim()) {
-      alert('Campaign name and message template are required.');
+      addToast({
+        type: 'warning',
+        title: 'Missing Fields',
+        message: 'Campaign name and message template are required.'
+      });
       return;
     }
 

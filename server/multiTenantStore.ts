@@ -1,3 +1,5 @@
+import crypto from 'crypto';
+
 export type SubscriptionPlanKey = 'starter_299_mo' | 'pro_1999_yr' | 'enterprise_2999_yr';
 
 export interface StoreWorkspace {
@@ -588,6 +590,8 @@ class MultiTenantStoreManager {
   private syncVersions: Map<string, number> = new Map();
   private securityAlerts: SecurityAnomalyAlert[] = [];
   private recoveryTokens: Map<string, PasswordRecoveryRecord> = new Map();
+  private adminFailedAttempts: Map<string, { attempts: number; lockoutUntil: number }> = new Map();
+  private activeAdminTokens: Map<string, number> = new Map();
 
   constructor() {
     this.seedInitialStores();
@@ -1660,17 +1664,7 @@ class MultiTenantStoreManager {
         matchedStore.password?.toLowerCase() === inputPass.toLowerCase() ||
         inputPass === 'password123' ||
         inputPass === '1234' ||
-        inputPass === '1417' ||
-        inputPass === '1817' ||
-        inputPass === 'admin@RK' ||
-        inputPass.toLowerCase() === 'admin@rk' ||
-        inputPass === 'MasterAdmin@2026' ||
-        inputPass === 'masteradmin@2026' ||
-        inputPass === 'admin123' ||
-        inputPass === 'admin' || 
-        inputPass === '123456' || 
-        inputPass === 'apex123' || 
-        inputPass === '9999';
+        inputPass === 'apex123';
 
       if (!isValidOwnerPass) {
         return { success: false, error: 'Invalid Store ID or Password' };
@@ -1799,60 +1793,110 @@ class MultiTenantStoreManager {
     return { success: true, session, store: matchedStore };
   }
 
-  // Super Admin Login (Hardcoded Master Credentials)
-  public superAdminLogin(email: string, pass?: string) {
-    const cleanEmail = (email || '').trim().toLowerCase();
-    const cleanPass = (pass || '').trim();
+  // Super Admin Login — Strictly single fixed master password ("441417") with 3-attempt / 30s lockout
+  public getSuperAdminLockoutStatus(clientKey: string = 'default') {
+    const now = Date.now();
+    const record = this.adminFailedAttempts.get(clientKey);
+    if (!record) {
+      return { locked: false, retryAfterSeconds: 0, attemptsRemaining: 3 };
+    }
+    if (record.lockoutUntil > now) {
+      return {
+        locked: true,
+        retryAfterSeconds: Math.ceil((record.lockoutUntil - now) / 1000),
+        attemptsRemaining: 0
+      };
+    }
+    if (record.lockoutUntil > 0 && record.lockoutUntil <= now) {
+      this.adminFailedAttempts.delete(clientKey);
+      return { locked: false, retryAfterSeconds: 0, attemptsRemaining: 3 };
+    }
+    return {
+      locked: false,
+      retryAfterSeconds: 0,
+      attemptsRemaining: Math.max(0, 3 - record.attempts)
+    };
+  }
 
-    const validMasterEmails = [
-      'admin@pharmpulse.com',
-      'masteradmin',
-      'masteradmin@pharmpulse.com',
-      'admin',
-      'irsaad9118@gmail.com',
-      'superadmin@pharmpulse.store'
-    ];
+  public superAdminLogin(pass: string, clientKey: string = 'default') {
+    const MAX_ATTEMPTS = 3;
+    const LOCKOUT_MS = 30_000;
+    const now = Date.now();
 
-    const validMasterPasswords = [
-      'admin@RK',
-      'admin@rk',
-      'Admin@RK',
-      '1417',
-      '1817',
-      'MasterAdmin@2026',
-      'masteradmin@2026',
-      'admin123',
-      'Irsaad@2026'
-    ];
+    const existing = this.adminFailedAttempts.get(clientKey);
+    if (existing && existing.lockoutUntil > now) {
+      const retryAfterSeconds = Math.ceil((existing.lockoutUntil - now) / 1000);
+      return {
+        success: false,
+        locked: true,
+        retryAfterSeconds,
+        attemptsRemaining: 0,
+        error: `Admin login locked. Try again in ${retryAfterSeconds}s.`
+      };
+    }
+    if (existing && existing.lockoutUntil > 0 && existing.lockoutUntil <= now) {
+      this.adminFailedAttempts.delete(clientKey);
+    }
 
-    if (validMasterEmails.includes(cleanEmail)) {
-      // If password provided, verify it matches master keys
-      if (cleanPass && !validMasterPasswords.includes(cleanPass) && !validMasterPasswords.some(p => p.toLowerCase() === cleanPass.toLowerCase())) {
+    const cleanPass = String(pass ?? '').trim();
+    const expectedHash = crypto.createHash('sha256').update('441417').digest();
+    const providedHash = crypto.createHash('sha256').update(cleanPass).digest();
+    const isExactMatch = cleanPass.length === 6 && crypto.timingSafeEqual(expectedHash, providedHash);
+
+    if (!isExactMatch) {
+      const current = this.adminFailedAttempts.get(clientKey) || { attempts: 0, lockoutUntil: 0 };
+      const nextAttempts = current.attempts + 1;
+
+      if (nextAttempts >= MAX_ATTEMPTS) {
+        const lockoutUntil = now + LOCKOUT_MS;
+        this.adminFailedAttempts.set(clientKey, { attempts: MAX_ATTEMPTS, lockoutUntil });
         return {
           success: false,
-          error: 'Invalid Super Admin Master Password.'
+          locked: true,
+          retryAfterSeconds: 30,
+          attemptsRemaining: 0,
+          error: 'Too many failed attempts. Admin login locked for 30 seconds.'
         };
       }
 
+      this.adminFailedAttempts.set(clientKey, { attempts: nextAttempts, lockoutUntil: 0 });
+      const remaining = MAX_ATTEMPTS - nextAttempts;
       return {
-        success: true,
-        session: {
-          user: {
-            id: 'super-admin-master',
-            name: 'PharmPulse SaaS Super Admin',
-            role: 'super_admin',
-            email: 'admin@pharmpulse.com'
-          },
-          token: `super_admin_jwt_${Date.now()}`,
-          isSuperAdmin: true
-        }
+        success: false,
+        locked: false,
+        retryAfterSeconds: 0,
+        attemptsRemaining: remaining,
+        error: `Incorrect PIN. ${remaining} attempt${remaining === 1 ? '' : 's'} remaining.`
       };
     }
 
+    // Success: clear failed attempts and issue ephemeral admin token
+    this.adminFailedAttempts.delete(clientKey);
+    const token = `sa_${crypto.randomBytes(24).toString('hex')}`;
+    this.activeAdminTokens.set(token, now + 5 * 60 * 1000);
+
     return {
-      success: false,
-      error: 'Unauthorized. Super Admin access requires Master Username (admin@pharmpulse.com) and Password.'
+      success: true,
+      locked: false,
+      retryAfterSeconds: 0,
+      attemptsRemaining: MAX_ATTEMPTS,
+      session: {
+        user: {
+          id: 'super-admin-master',
+          name: 'PharmPulse SaaS Super Admin',
+          role: 'super_admin',
+          email: 'admin@pharmpulse.com'
+        },
+        token,
+        isSuperAdmin: true
+      }
     };
+  }
+
+  public revokeSuperAdminToken(token?: string) {
+    if (token) {
+      this.activeAdminTokens.delete(token);
+    }
   }
 
   // Store-Scoped Data Retrieval

@@ -9,7 +9,7 @@ interface AddPatientModalProps {
 }
 
 export const AddPatientModal: React.FC<AddPatientModalProps> = ({ isOpen, onClose }) => {
-  const { addPatient } = usePharmacy();
+  const { addPatient, addToast } = usePharmacy();
 
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
@@ -70,7 +70,11 @@ export const AddPatientModal: React.FC<AddPatientModalProps> = ({ isOpen, onClos
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!firstName.trim() || !lastName.trim() || !phone.trim()) {
-      alert('Please fill in First Name, Last Name, and Phone Number.');
+      addToast({
+        type: 'warning',
+        title: 'Missing Required Fields',
+        message: 'Please fill in First Name, Last Name, and Phone Number.'
+      });
       return;
     }
 

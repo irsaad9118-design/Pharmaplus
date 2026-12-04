@@ -34,7 +34,8 @@ import {
   TrendingUp,
   Clock,
   Image as ImageIcon,
-  Pill
+  Pill,
+  Activity
 } from 'lucide-react';
 import { useVoiceSearch } from '../../hooks/useVoiceSearch';
 import { 
@@ -45,6 +46,7 @@ import {
 import { ItemReorderForecastModal } from './ItemReorderForecastModal';
 import { InventoryReorderRadar } from './InventoryReorderRadar';
 import { AutomaticReorderAlertBanner, ReorderAlertItem } from './AutomaticReorderAlertBanner';
+import { StockMovementHistoryChart } from './StockMovementHistoryChart';
 import { MedicineThumbnail } from './MedicineThumbnail';
 import { DeleteMedicineConfirmModal } from './DeleteMedicineConfirmModal';
 import { EditBatchModal } from './EditBatchModal';
@@ -56,6 +58,7 @@ export const InventoryView: React.FC = () => {
   const { 
     inventory, 
     transactions,
+    purchaseOrders,
     addToast,
     addInventoryItem, 
     addBulkInventoryItems,
@@ -655,6 +658,21 @@ export const InventoryView: React.FC = () => {
             </button>
 
             <button
+              onClick={() => {
+                const el = document.getElementById('stock-movement-history-container');
+                if (el) {
+                  el.scrollIntoView({ behavior: 'smooth' });
+                }
+              }}
+              id="view-movement-trends-btn"
+              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-teal-50 hover:bg-teal-100 dark:bg-teal-950/60 dark:hover:bg-teal-900 text-teal-800 dark:text-teal-200 border border-teal-300 dark:border-teal-700 text-xs font-bold transition-all shadow-xs cursor-pointer"
+              title="Jump to Visual Stock Movement History & 30-Day Consumption Trends"
+            >
+              <Activity className="w-4 h-4 text-teal-600 dark:text-teal-400" />
+              <span>📈 Stock Movements</span>
+            </button>
+
+            <button
               onClick={handleOpenNewMedicine}
               id="add-new-medicine-btn"
               className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold transition-all shadow-md shadow-teal-600/20"
@@ -848,6 +866,16 @@ export const InventoryView: React.FC = () => {
         isSortByUrgencyActive={sortByUrgency}
         onToggleSortByUrgency={() => {
           setSortByUrgency(prev => !prev);
+        }}
+      />
+
+      {/* Visual Stock Movement History Chart: 30-Day Consumption Trends & Velocity (Recharts) */}
+      <StockMovementHistoryChart
+        inventory={inventory}
+        transactions={transactions}
+        purchaseOrders={purchaseOrders}
+        onSelectMedicine={(brandName) => {
+          setSearchTerm(brandName);
         }}
       />
 

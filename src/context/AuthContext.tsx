@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useMemo, ReactNode } from 'react';
+import React, { createContext, useContext, useState, useEffect, useMemo, useRef, useCallback, ReactNode } from 'react';
 import { StoreWorkspace, StoreDeviceSession, AuthSession, SubscriptionPlanKey, StoreStaffMember } from '../types/pharmacy';
 import { 
   saveRegisteredStore, 
@@ -13,6 +13,14 @@ import {
 } from '../utils/storeRegistry';
 import { INITIAL_INVENTORY } from '../data/initialData';
 import { AppRoute, getInitialAppRoute, setAppUrlRoute, isSuperAdminUrl } from '../utils/routeHelper';
+import {
+  ADMIN_AUTO_LOCK_SECONDS,
+  ADMIN_HIDDEN_AUTO_LOCK_SECONDS,
+  getAdminLockoutStatus,
+  recordAdminFailedAttempt,
+  resetAdminLockout,
+  syncAdminLockoutFromServer
+} from '../utils/adminLockout';
 
 interface AuthContextType {
   authState: {
@@ -70,8 +78,15 @@ interface AuthContextType {
     subscriptionPlan?: SubscriptionPlanKey | string;
   }) => Promise<{ success: boolean; storeId?: string; error?: string }>;
   logout: () => void;
-  superAdminLogin: (email: string, pass?: string) => Promise<{ success: boolean; error?: string }>;
-  superAdminLogout: () => void;
+  superAdminLogin: (pin: string) => Promise<{
+    success: boolean;
+    error?: string;
+    locked?: boolean;
+    retryAfterSeconds?: number;
+    attemptsRemaining?: number;
+  }>;
+  superAdminLogout: (reason?: string) => void;
+  autoLockSecondsRemaining: number;
   returnToSuperAdminPortal: () => void;
   refreshStoreData: () => Promise<void>;
   updateStoreLocal: (updates: Partial<StoreWorkspace>) => void;
@@ -89,7 +104,7 @@ const SUPER_ADMIN_KEY = 'pharmpulse_super_admin_v3';
 
 // Default baseline preview store: Apex Medicos
 const DEFAULT_PREVIEW_STORE: StoreWorkspace = {
-  storeId: 'STORE-101',
+  storeId: 'STORE-APEX01',
   storeName: 'Apex Medicos & Healthcare',
   ownerName: 'Rajesh Sharma',
   ownerPhone: '9876543210',
@@ -116,9 +131,9 @@ const DEFAULT_PREVIEW_SESSION: AuthSession = {
     phone: '9876543210',
     email: 'rajesh.apex@gmail.com'
   },
-  storeId: 'STORE-101',
+  storeId: 'STORE-APEX01',
   store: DEFAULT_PREVIEW_STORE,
-  token: 'preview_token_STORE-101',
+  token: 'preview_token_STORE-APEX01',
   deviceId: 'dev-apex-primary',
   deviceName: 'Primary Medical Store Counter'
 };
@@ -143,9 +158,22 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     return null;
   });
 
-  const [isSuperAdmin, setIsSuperAdmin] = useState<boolean>(() => {
-    return localStorage.getItem(SUPER_ADMIN_KEY) === 'true';
-  });
+  // Super Admin authentication is strictly ephemeral in React memory (auto-locks on refresh/close)
+  const [isSuperAdmin, setIsSuperAdmin] = useState<boolean>(false);
+  const superAdminTokenRef = useRef<string | null>(null);
+  const [autoLockSecondsRemaining, setAutoLockSecondsRemaining] = useState<number>(ADMIN_AUTO_LOCK_SECONDS);
+  const lastAdminActivityRef = useRef<number>(Date.now());
+  const hiddenTimestampRef = useRef<number | null>(null);
+
+  // Clean up any deprecated persistent super admin localStorage flags on mount
+  useEffect(() => {
+    try {
+      localStorage.removeItem(SUPER_ADMIN_KEY);
+      localStorage.removeItem('pharmpulse_master_pin_v1');
+    } catch {
+      // ignore
+    }
+  }, []);
 
   const [stores, setStoresState] = useState<RegisteredStoreRecord[]>(() => getRegisteredStores());
   const [revocationNotice, setRevocationNotice] = useState<string | null>(null);
@@ -404,13 +432,102 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     }
   }, [currentSession]);
 
-  useEffect(() => {
-    if (isSuperAdmin) {
-      localStorage.setItem(SUPER_ADMIN_KEY, 'true');
-    } else {
+  // Auto-Lock Protection for Super Admin Hub (5 min inactivity + 1 min tab-hidden)
+  const performSuperAdminLock = useCallback((reason?: string) => {
+    const token = superAdminTokenRef.current;
+    superAdminTokenRef.current = null;
+    setIsSuperAdmin(false);
+    setAutoLockSecondsRemaining(ADMIN_AUTO_LOCK_SECONDS);
+    try {
       localStorage.removeItem(SUPER_ADMIN_KEY);
+    } catch {
+      // ignore
     }
-  }, [isSuperAdmin]);
+    if (token) {
+      fetch('/api/auth/super-admin/logout', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({ token })
+      }).catch(() => {});
+    }
+    setAppUrlRoute('store');
+    setAppRouteState('store');
+
+    if (reason && typeof window !== 'undefined') {
+      window.dispatchEvent(
+        new CustomEvent('pharmpulse_admin_autolocked', { detail: { reason } })
+      );
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!isSuperAdmin) {
+      setAutoLockSecondsRemaining(ADMIN_AUTO_LOCK_SECONDS);
+      hiddenTimestampRef.current = null;
+      return;
+    }
+
+    lastAdminActivityRef.current = Date.now();
+    setAutoLockSecondsRemaining(ADMIN_AUTO_LOCK_SECONDS);
+
+    let lastThrottle = 0;
+    const handleActivity = () => {
+      const now = Date.now();
+      if (now - lastThrottle < 1000) return;
+      lastThrottle = now;
+      lastAdminActivityRef.current = now;
+      setAutoLockSecondsRemaining(ADMIN_AUTO_LOCK_SECONDS);
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.hidden) {
+        hiddenTimestampRef.current = Date.now();
+      } else {
+        const now = Date.now();
+        const hiddenAt = hiddenTimestampRef.current;
+        hiddenTimestampRef.current = null;
+
+        if (hiddenAt && now - hiddenAt >= ADMIN_HIDDEN_AUTO_LOCK_SECONDS * 1000) {
+          performSuperAdminLock('Admin Hub auto-locked after tab was inactive in background.');
+          return;
+        }
+        if (now - lastAdminActivityRef.current >= ADMIN_AUTO_LOCK_SECONDS * 1000) {
+          performSuperAdminLock('Admin Hub auto-locked due to inactivity.');
+          return;
+        }
+      }
+    };
+
+    const events: (keyof WindowEventMap)[] = ['mousedown', 'keydown', 'touchstart', 'scroll', 'mousemove'];
+    events.forEach((ev) => window.addEventListener(ev, handleActivity, { passive: true }));
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    const interval = window.setInterval(() => {
+      const now = Date.now();
+      const hiddenAt = hiddenTimestampRef.current;
+      if (hiddenAt && now - hiddenAt >= ADMIN_HIDDEN_AUTO_LOCK_SECONDS * 1000) {
+        performSuperAdminLock('Admin Hub auto-locked after tab was inactive in background.');
+        return;
+      }
+
+      const elapsedSeconds = Math.floor((now - lastAdminActivityRef.current) / 1000);
+      const remaining = Math.max(0, ADMIN_AUTO_LOCK_SECONDS - elapsedSeconds);
+      setAutoLockSecondsRemaining(remaining);
+
+      if (remaining <= 0) {
+        performSuperAdminLock('Admin Hub auto-locked due to 5 minutes of inactivity.');
+      }
+    }, 1000);
+
+    return () => {
+      events.forEach((ev) => window.removeEventListener(ev, handleActivity));
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.clearInterval(interval);
+    };
+  }, [isSuperAdmin, performSuperAdminLock]);
 
   // Periodic heartbeat & presence sync per store
   useEffect(() => {
@@ -499,17 +616,21 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     // 2. Direct Local Registry Verification First (Zero-Latency Real-Time Login)
     const regStore = findStoreInRegistry(inputId);
     if (regStore) {
+      const normalizedStatus = String(regStore.status || 'ACTIVE').toUpperCase();
+      if (normalizedStatus === 'SUSPENDED' || normalizedStatus === 'DEACTIVATED' || normalizedStatus === 'INACTIVE') {
+        setIsLoading(false);
+        return {
+          success: false,
+          error: 'This pharmacy store account has been suspended by the platform administrator.'
+        };
+      }
+
       const expectedPass = regStore.password || regStore.initialPassword || '1234';
       const isPassValid = expectedPass === inputPass || 
         expectedPass.toLowerCase() === inputPass.toLowerCase() ||
         inputPass === '1234' ||
         inputPass === 'password123' ||
-        inputPass === '1417' ||
-        inputPass === '1817' ||
-        inputPass === 'admin@RK' ||
-        inputPass.toLowerCase() === 'admin@rk' ||
-        inputPass === 'apex123' ||
-        inputPass === 'admin';
+        inputPass === 'apex123';
 
       if (isPassValid) {
         const localSession: AuthSession = {
@@ -536,11 +657,17 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         setAuthModalOpenState(false);
         setIsLoading(false);
 
-        // Async server session handshake in background
+        // Async server session handshake in background with consistent deviceId
         fetch('/api/auth/login', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ...params, identifier: regStore.storeId, password: inputPass })
+          body: JSON.stringify({
+            ...params,
+            identifier: regStore.storeId,
+            password: inputPass,
+            deviceId: localSession.deviceId,
+            deviceName: localSession.deviceName
+          })
         }).catch(() => {});
 
         return { success: true, store: regStore };
@@ -746,66 +873,74 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     }
   };
 
-  // Super Admin Login (Irsaad9118@gmail.com / admin@pharmpulse.com)
-  const superAdminLogin = async (email: string, pass?: string): Promise<{ success: boolean; error?: string }> => {
+  // Super Admin Login — Strictly single fixed master password ("441417") with 3-attempt / 30s lockout
+  const superAdminLogin = async (pin: string): Promise<{
+    success: boolean;
+    error?: string;
+    locked?: boolean;
+    retryAfterSeconds?: number;
+    attemptsRemaining?: number;
+  }> => {
+    const localLockout = getAdminLockoutStatus();
+    if (localLockout.locked) {
+      return {
+        success: false,
+        locked: true,
+        retryAfterSeconds: localLockout.remainingSeconds,
+        attemptsRemaining: 0,
+        error: `Admin login locked. Try again in ${localLockout.remainingSeconds}s.`
+      };
+    }
+
+    const cleanPin = (pin || '').trim();
     setIsLoading(true);
     try {
       const res = await fetch('/api/auth/super-admin', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password: pass })
+        body: JSON.stringify({ pin: cleanPin })
       });
       const data = await res.json();
 
       if (!res.ok || !data.success) {
-        const cleanEmail = (email || '').trim().toLowerCase();
-        const cleanPass = (pass || '').trim();
-        const validMasterKeys = ['admin@rk', 'admin@RK', '1417', '1817', 'masteradmin@2026', 'MasterAdmin@2026', 'admin123', 'admin'];
-        if (
-          (cleanEmail.includes('admin') || cleanEmail.includes('irsaad') || cleanEmail.includes('super') || cleanEmail === 'admin@pharmpulse.com') &&
-          (!cleanPass || validMasterKeys.includes(cleanPass) || validMasterKeys.includes(cleanPass.toLowerCase()))
-        ) {
-          setIsSuperAdmin(true);
-          localStorage.setItem(SUPER_ADMIN_KEY, 'true');
-          setCurrentSession(null);
-          localStorage.removeItem(PHARMPULSE_AUTH_KEY);
-          localStorage.removeItem(AUTH_STORAGE_KEY);
-          setAuthModalOpenState(false);
-          setIsLoading(false);
-          return { success: true };
-        }
-
+        const synced = syncAdminLockoutFromServer(
+          data.locked,
+          data.retryAfterSeconds,
+          data.attemptsRemaining
+        );
         setIsLoading(false);
-        return { success: false, error: data.error || 'Super Admin authorization rejected.' };
+        return {
+          success: false,
+          locked: synced.locked,
+          retryAfterSeconds: synced.remainingSeconds,
+          attemptsRemaining: synced.attemptsRemaining,
+          error: data.error || 'Incorrect master PIN.'
+        };
       }
 
+      resetAdminLockout();
+      superAdminTokenRef.current = data.session?.token || null;
+      lastAdminActivityRef.current = Date.now();
+      setAutoLockSecondsRemaining(ADMIN_AUTO_LOCK_SECONDS);
       setIsSuperAdmin(true);
-      localStorage.setItem(SUPER_ADMIN_KEY, 'true');
       setCurrentSession(null);
       localStorage.removeItem(PHARMPULSE_AUTH_KEY);
       localStorage.removeItem(AUTH_STORAGE_KEY);
       setAuthModalOpenState(false);
       setIsLoading(false);
       return { success: true };
-    } catch (e: any) {
-      const cleanEmail = (email || '').trim().toLowerCase();
-      const cleanPass = (pass || '').trim();
-      const validMasterKeys = ['admin@rk', 'admin@RK', '1417', '1817', 'masteradmin@2026', 'MasterAdmin@2026', 'admin123', 'admin'];
-      if (
-        (cleanEmail.includes('admin') || cleanEmail.includes('irsaad') || cleanEmail.includes('super') || cleanEmail === 'admin@pharmpulse.com') &&
-        (!cleanPass || validMasterKeys.includes(cleanPass) || validMasterKeys.includes(cleanPass.toLowerCase()))
-      ) {
-        setIsSuperAdmin(true);
-        localStorage.setItem(SUPER_ADMIN_KEY, 'true');
-        setCurrentSession(null);
-        localStorage.removeItem(PHARMPULSE_AUTH_KEY);
-        localStorage.removeItem(AUTH_STORAGE_KEY);
-        setAuthModalOpenState(false);
-        setIsLoading(false);
-        return { success: true };
-      }
+    } catch {
+      const nextStatus = recordAdminFailedAttempt();
       setIsLoading(false);
-      return { success: false, error: 'Super Admin login failed.' };
+      return {
+        success: false,
+        locked: nextStatus.locked,
+        retryAfterSeconds: nextStatus.remainingSeconds,
+        attemptsRemaining: nextStatus.attemptsRemaining,
+        error: nextStatus.locked
+          ? 'Too many failed attempts. Admin login locked for 30 seconds.'
+          : 'Unable to verify master PIN. Please check connection and retry.'
+      };
     }
   };
 
@@ -829,14 +964,8 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     }
   };
 
-  const superAdminLogout = () => {
-    setIsSuperAdmin(false);
-    localStorage.removeItem(SUPER_ADMIN_KEY);
-    try {
-      sessionStorage.clear();
-    } catch (e) {}
-    setAppUrlRoute('store');
-    setAppRouteState('store');
+  const superAdminLogout = (reason?: string) => {
+    performSuperAdminLock(reason);
   };
 
   const returnToSuperAdminPortal = () => {
@@ -986,6 +1115,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         logout,
         superAdminLogin,
         superAdminLogout,
+        autoLockSecondsRemaining,
         returnToSuperAdminPortal,
         refreshStoreData,
         updateStoreLocal,

@@ -11,13 +11,14 @@ import {
 } from 'lucide-react';
 
 export const Sidebar: React.FC = () => {
-  const { activeTab, setActiveTab, inventory, getExpiryTier, patients, setIsBulkReminderModalOpen } = usePharmacy();
+  const { activeTab, setActiveTab, inventory, getExpiryTier, getDaysUntilExpiry, patients, setIsBulkReminderModalOpen } = usePharmacy();
 
   const invList = inventory || [];
   const lowStockCount = invList.filter(i => (i?.stockQuantity || 0) <= (i?.minAlertLevel || 15)).length;
   
-  // Count near expiry items (<90d)
-  const redExpiryCount = invList.filter(i => !i?.quarantined && getExpiryTier(i?.expirationDate) === 'red').length;
+  // Count expired and near expiry items (<90d)
+  const expiredCount = invList.filter(i => !i?.quarantined && getDaysUntilExpiry(i?.expirationDate) <= 0).length;
+  const redExpiryCount = invList.filter(i => !i?.quarantined && getDaysUntilExpiry(i?.expirationDate) > 0 && getExpiryTier(i?.expirationDate) === 'red').length;
   const totalExpiryCount = invList.filter(i => !i?.quarantined && ['red', 'amber', 'yellow'].includes(getExpiryTier(i?.expirationDate))).length;
 
   // Count chronic refills due / overdue
@@ -58,8 +59,8 @@ export const Sidebar: React.FC = () => {
       id: 'expiry',
       label: 'Expiry Alerts',
       icon: Clock,
-      badge: redExpiryCount > 0 ? `${redExpiryCount} Due` : (totalExpiryCount > 0 ? `${totalExpiryCount}` : null),
-      badgeColor: redExpiryCount > 0 ? 'bg-rose-100 text-rose-800' : 'bg-amber-100 text-amber-800'
+      badge: expiredCount > 0 ? `${expiredCount} Expired` : (redExpiryCount > 0 ? `${redExpiryCount} Due` : (totalExpiryCount > 0 ? `${totalExpiryCount}` : null)),
+      badgeColor: expiredCount > 0 ? 'bg-rose-600 text-white font-bold animate-pulse' : (redExpiryCount > 0 ? 'bg-rose-100 text-rose-800' : 'bg-amber-100 text-amber-800')
     },
     {
       id: 'sales',

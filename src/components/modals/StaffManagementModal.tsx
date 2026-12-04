@@ -30,6 +30,7 @@ export const StaffManagementModal: React.FC<StaffManagementModalProps> = ({ isOp
   
   const [showAddForm, setShowAddForm] = useState(false);
   const [editingStaffId, setEditingStaffId] = useState<string | null>(null);
+  const [confirmDeleteStaffId, setConfirmDeleteStaffId] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   
   // New Staff Form State
@@ -108,10 +109,11 @@ export const StaffManagementModal: React.FC<StaffManagementModalProps> = ({ isOp
   const saveEdit = async (id: string) => {
     if (!editName.trim() || !editPin.trim()) return;
     if (editPin.trim().length !== 4 || isNaN(Number(editPin.trim()))) {
-      alert('PIN must be a 4-digit number (e.g. 1234, 5555).');
+      setErrorMessage('PIN must be a 4-digit number (e.g. 1234, 5555).');
       return;
     }
 
+    setErrorMessage(null);
     await updateStaff(id, {
       name: editName.trim(),
       phone: editPhone.trim(),
@@ -530,18 +532,36 @@ export const StaffManagementModal: React.FC<StaffManagementModalProps> = ({ isOp
                       >
                         <Edit2 className="w-3.5 h-3.5" />
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (window.confirm(`Remove staff member "${staff.name}"?`)) {
-                            deleteStaff(staff.id);
-                          }
-                        }}
-                        className="p-2 text-rose-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-xl transition-colors"
-                        title="Delete Staff"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                      {confirmDeleteStaffId === staff.id ? (
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              deleteStaff(staff.id);
+                              setConfirmDeleteStaffId(null);
+                            }}
+                            className="px-2.5 py-1 bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold rounded-lg transition-colors cursor-pointer"
+                          >
+                            Remove
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteStaffId(null)}
+                            className="px-2 py-1 bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 text-[11px] font-bold rounded-lg transition-colors cursor-pointer"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteStaffId(staff.id)}
+                          className="p-2 text-rose-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-xl transition-colors cursor-pointer"
+                          title="Delete Staff"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                     </div>
                   </div>
                 );

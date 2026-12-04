@@ -4,6 +4,7 @@ import { MedicationInventory, ExpiryAlertTier, DebitNote } from '../../types/pha
 import { DistributorReturnSlipModal } from './DistributorReturnSlipModal';
 import { EditExpiringMedicineModal } from './EditExpiringMedicineModal';
 import { ExpiryMonthlyBarChart } from './ExpiryMonthlyBarChart';
+import { ExpiryCalendarHeatmap } from './ExpiryCalendarHeatmap';
 import { generateStockistReturnPdf } from '../../utils/stockistReturnPdfGenerator';
 import { 
   AlertTriangle, 
@@ -19,6 +20,7 @@ import {
   MapPin, 
   Building2, 
   Calendar, 
+  Flame,
   Package, 
   Layers, 
   Percent, 
@@ -30,7 +32,8 @@ import {
   X,
   Plus,
   Mic,
-  Pencil
+  Pencil,
+  Bell
 } from 'lucide-react';
 import { useVoiceSearch } from '../../hooks/useVoiceSearch';
 
@@ -47,7 +50,8 @@ export const ExpiryAlertCenterView: React.FC = () => {
     quarantineItem,
     updateInventoryItem,
     deleteInventoryItem,
-    setActiveTab
+    setActiveTab,
+    runDailyExpiryCheck
   } = usePharmacy();
 
   const [selectedCategory, setSelectedCategory] = useState<'all' | 'expired' | '30days' | '60days' | '90days'>('all');
@@ -56,6 +60,7 @@ export const ExpiryAlertCenterView: React.FC = () => {
   const [selectedMonthFilter, setSelectedMonthFilter] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState<string>('');
   const [activeSubTab, setActiveSubTab] = useState<'alerts' | 'debit_notes'>('alerts');
+  const [chartViewMode, setChartViewMode] = useState<'heatmap' | 'timeline' | 'both'>('heatmap');
 
   // Voice Search for Expiry Alert Center
   const {
@@ -352,6 +357,16 @@ export const ExpiryAlertCenterView: React.FC = () => {
             </button>
 
             <button
+              onClick={() => runDailyExpiryCheck(true)}
+              id="run-daily-expiry-check-btn"
+              className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-950/70 hover:bg-rose-900 text-rose-200 border border-rose-800/80 text-xs font-bold transition-all shadow-xs cursor-pointer"
+              title="Run daily shelf check and refresh expired alert notifications"
+            >
+              <Bell className="w-4 h-4 text-amber-400" />
+              <span>Run Daily Expiry Check</span>
+            </button>
+
+            <button
               onClick={handleExportCSV}
               id="export-expiry-csv-btn"
               className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 text-xs font-semibold transition-all shadow-xs"
@@ -481,14 +496,85 @@ export const ExpiryAlertCenterView: React.FC = () => {
       {activeSubTab === 'alerts' ? (
         <div className="space-y-4">
           
+          {/* Expiry Visualizations View Mode Switcher */}
+          <div className="flex items-center justify-between flex-wrap gap-2 pt-1">
+            <div className="flex items-center gap-1.5 p-1 bg-slate-100 dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 text-xs font-semibold">
+              <button
+                type="button"
+                onClick={() => setChartViewMode('heatmap')}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
+                  chartViewMode === 'heatmap'
+                    ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs font-bold'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                }`}
+                title="View concentration heatmap of expiring batches across calendar year"
+              >
+                <Flame className="w-3.5 h-3.5 text-rose-500" />
+                <span>Calendar Year Heatmap</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setChartViewMode('timeline')}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
+                  chartViewMode === 'timeline'
+                    ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs font-bold'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                }`}
+                title="View forward-looking monthly timeline bar chart"
+              >
+                <Calendar className="w-3.5 h-3.5 text-teal-500" />
+                <span>Monthly Timeline</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setChartViewMode('both')}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
+                  chartViewMode === 'both'
+                    ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs font-bold'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                }`}
+                title="View both the Heatmap matrix and Monthly Bar Chart together"
+              >
+                <Layers className="w-3.5 h-3.5 text-sky-500" />
+                <span>Both Charts</span>
+              </button>
+            </div>
+
+            {selectedMonthFilter && (
+              <button
+                type="button"
+                onClick={() => setSelectedMonthFilter(null)}
+                className="text-xs text-rose-600 dark:text-rose-400 hover:underline flex items-center gap-1 font-semibold cursor-pointer"
+              >
+                <X className="w-3 h-3" />
+                <span>Reset Month Filter ({selectedMonthFilter})</span>
+              </button>
+            )}
+          </div>
+
+          {/* Expiry Calendar Heatmap Visualization (Recharts) */}
+          {(chartViewMode === 'heatmap' || chartViewMode === 'both') && (
+            <ExpiryCalendarHeatmap
+              inventory={inventory}
+              getDaysUntilExpiry={getDaysUntilExpiry}
+              getExpiryTier={getExpiryTier}
+              selectedMonthFilter={selectedMonthFilter}
+              onSelectMonthFilter={setSelectedMonthFilter}
+            />
+          )}
+
           {/* Monthly Expiry Recharts Bar Chart Visualization */}
-          <ExpiryMonthlyBarChart
-            inventory={inventory}
-            getDaysUntilExpiry={getDaysUntilExpiry}
-            getExpiryTier={getExpiryTier}
-            selectedMonthFilter={selectedMonthFilter}
-            onSelectMonthFilter={setSelectedMonthFilter}
-          />
+          {(chartViewMode === 'timeline' || chartViewMode === 'both') && (
+            <ExpiryMonthlyBarChart
+              inventory={inventory}
+              getDaysUntilExpiry={getDaysUntilExpiry}
+              getExpiryTier={getExpiryTier}
+              selectedMonthFilter={selectedMonthFilter}
+              onSelectMonthFilter={setSelectedMonthFilter}
+            />
+          )}
 
           {/* DEDICATED CATEGORIZATION TABS: [Expiring in 30 Days], [Expiring in 60 Days], [Expired] */}
           <div className="bg-white dark:bg-slate-800 rounded-2xl p-3 sm:p-4 border border-slate-200 dark:border-slate-700 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
