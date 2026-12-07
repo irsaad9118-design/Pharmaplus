@@ -168,7 +168,7 @@ export const ExpiryAlertCenterView: React.FC = () => {
     const greenItems = list.filter(i => i?.tier === 'green' && !i?.quarantined);
 
     const totalAtRiskValue = [...redItems, ...amberItems, ...yellowItems].reduce(
-      (sum, item) => sum + ((item?.purchaseRate || 0) * (item?.stockQuantity || 0)),
+      (sum, item) => sum + ((item?.purchaseRate || item?.costPrice || ((item?.mrp || 0) * 0.7)) * (item?.stockQuantity || 0)),
       0
     );
 
@@ -293,27 +293,43 @@ export const ExpiryAlertCenterView: React.FC = () => {
 
   // Export CSV
   const handleExportCSV = () => {
+    if (filteredItems.length === 0) {
+      addToast({
+        type: 'warning',
+        title: 'Nothing to Export',
+        message: 'No medicines match the current expiry filter.'
+      });
+      return;
+    }
     const headers = ['Brand Name', 'Generic Salt', 'Batch Number', 'Rack Location', 'Quantity', 'Expiry Date', 'Days Left', 'MRP', 'Purchase Rate', 'Supplier'];
+    const escapeCell = (val: unknown) => `"${String(val ?? '').replace(/"/g, '""')}"`;
     const rows = filteredItems.map(i => [
-      `"${i.brandName}"`,
-      `"${i.saltComposition || i.genericName}"`,
-      `"${i.batchNumber}"`,
-      `"${i.locationShelf}"`,
-      i.stockQuantity,
-      i.expirationDate,
+      escapeCell(i.brandName),
+      escapeCell(i.saltComposition || i.genericName),
+      escapeCell(i.batchNumber),
+      escapeCell(i.locationShelf),
+      i.stockQuantity ?? 0,
+      i.expirationDate ?? '',
       i.daysLeft,
-      i.mrp,
-      i.purchaseRate,
-      `"${i.supplierName}"`
+      i.mrp ?? 0,
+      i.purchaseRate || i.costPrice || Number(((i.mrp || 0) * 0.7).toFixed(2)),
+      escapeCell(i.supplierName)
     ]);
-    const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map(e => e.join(','))].join('\n');
-    const encodedUri = encodeURI(csvContent);
+    const csvString = [headers.join(','), ...rows.map(e => e.join(','))].join('\n');
+    const blob = new Blob([csvString], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
+    link.setAttribute('href', url);
     link.setAttribute('download', `PharmPulse_Expiry_Alert_Report_${new Date().toISOString().split('T')[0]}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    addToast({
+      type: 'success',
+      title: 'CSV Exported',
+      message: `Exported ${filteredItems.length} medicine batch(es) to CSV.`
+    });
   };
 
   return (
@@ -392,11 +408,12 @@ export const ExpiryAlertCenterView: React.FC = () => {
           {/* Red Alert Card */}
           <button
             onClick={() => {
-              setSelectedTier(selectedTier === 'red' ? 'all' : 'red');
-              setSelectedCategory(selectedCategory === '30days' ? 'all' : '30days');
+              const next = selectedTier === 'red' ? 'all' : 'red';
+              setSelectedTier(next);
+              setSelectedCategory('all');
             }}
             className={`text-left p-3.5 rounded-xl transition-all border cursor-pointer ${
-              selectedTier === 'red' || selectedCategory === '30days'
+              selectedTier === 'red'
                 ? 'bg-rose-950/80 border-rose-500 ring-2 ring-rose-500/30'
                 : 'bg-slate-800/80 border-rose-900/60 hover:bg-slate-800'
             }`}
@@ -417,11 +434,12 @@ export const ExpiryAlertCenterView: React.FC = () => {
           {/* Amber Alert Card */}
           <button
             onClick={() => {
-              setSelectedTier(selectedTier === 'amber' ? 'all' : 'amber');
-              setSelectedCategory(selectedCategory === '60days' ? 'all' : '60days');
+              const next = selectedTier === 'amber' ? 'all' : 'amber';
+              setSelectedTier(next);
+              setSelectedCategory('all');
             }}
             className={`text-left p-3.5 rounded-xl transition-all border cursor-pointer ${
-              selectedTier === 'amber' || selectedCategory === '60days'
+              selectedTier === 'amber'
                 ? 'bg-amber-950/80 border-amber-500 ring-2 ring-amber-500/30'
                 : 'bg-slate-800/80 border-amber-900/60 hover:bg-slate-800'
             }`}
@@ -442,11 +460,12 @@ export const ExpiryAlertCenterView: React.FC = () => {
           {/* Yellow Alert Card */}
           <button
             onClick={() => {
-              setSelectedTier(selectedTier === 'yellow' ? 'all' : 'yellow');
-              setSelectedCategory(selectedCategory === '90days' ? 'all' : '90days');
+              const next = selectedTier === 'yellow' ? 'all' : 'yellow';
+              setSelectedTier(next);
+              setSelectedCategory('all');
             }}
             className={`text-left p-3.5 rounded-xl transition-all border cursor-pointer ${
-              selectedTier === 'yellow' || selectedCategory === '90days'
+              selectedTier === 'yellow'
                 ? 'bg-yellow-950/80 border-yellow-500 ring-2 ring-yellow-500/30'
                 : 'bg-slate-800/80 border-yellow-900/60 hover:bg-slate-800'
             }`}
@@ -586,9 +605,12 @@ export const ExpiryAlertCenterView: React.FC = () => {
               
               <button
                 type="button"
-                onClick={() => setSelectedCategory('all')}
+                onClick={() => {
+                  setSelectedCategory('all');
+                  setSelectedTier('all');
+                }}
                 className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all shrink-0 cursor-pointer ${
-                  selectedCategory === 'all'
+                  selectedCategory === 'all' && selectedTier === 'all'
                     ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 shadow-sm'
                     : 'bg-slate-100 dark:bg-slate-700/60 text-slate-600 dark:text-slate-300 hover:bg-slate-200'
                 }`}
@@ -598,7 +620,10 @@ export const ExpiryAlertCenterView: React.FC = () => {
 
               <button
                 type="button"
-                onClick={() => setSelectedCategory('expired')}
+                onClick={() => {
+                  setSelectedCategory('expired');
+                  setSelectedTier('all');
+                }}
                 className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all shrink-0 flex items-center gap-1.5 cursor-pointer ${
                   selectedCategory === 'expired'
                     ? 'bg-rose-600 text-white shadow-sm ring-2 ring-rose-500/30'
@@ -611,7 +636,10 @@ export const ExpiryAlertCenterView: React.FC = () => {
 
               <button
                 type="button"
-                onClick={() => setSelectedCategory('30days')}
+                onClick={() => {
+                  setSelectedCategory('30days');
+                  setSelectedTier('all');
+                }}
                 className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all shrink-0 flex items-center gap-1.5 cursor-pointer ${
                   selectedCategory === '30days'
                     ? 'bg-red-600 text-white shadow-sm ring-2 ring-red-500/30'
@@ -624,7 +652,10 @@ export const ExpiryAlertCenterView: React.FC = () => {
 
               <button
                 type="button"
-                onClick={() => setSelectedCategory('60days')}
+                onClick={() => {
+                  setSelectedCategory('60days');
+                  setSelectedTier('all');
+                }}
                 className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all shrink-0 flex items-center gap-1.5 cursor-pointer ${
                   selectedCategory === '60days'
                     ? 'bg-amber-600 text-white shadow-sm ring-2 ring-amber-500/30'
@@ -637,7 +668,10 @@ export const ExpiryAlertCenterView: React.FC = () => {
 
               <button
                 type="button"
-                onClick={() => setSelectedCategory('90days')}
+                onClick={() => {
+                  setSelectedCategory('90days');
+                  setSelectedTier('all');
+                }}
                 className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all shrink-0 flex items-center gap-1.5 cursor-pointer ${
                   selectedCategory === '90days'
                     ? 'bg-yellow-600 text-white shadow-sm ring-2 ring-yellow-500/30'
@@ -1211,7 +1245,7 @@ export const ExpiryAlertCenterView: React.FC = () => {
               <div className="p-3 bg-rose-50 dark:bg-rose-950/40 rounded-xl border border-rose-200 dark:border-rose-800 text-xs flex justify-between items-center">
                 <span className="text-rose-800 dark:text-rose-200 font-medium">Estimated Debit Credit Value:</span>
                 <span className="text-base font-bold text-rose-700 dark:text-rose-300 font-mono">
-                  ₹{(debitNoteModalItem.purchaseRate * returnQty).toFixed(2)}
+                  ₹{((debitNoteModalItem.purchaseRate || debitNoteModalItem.costPrice || (debitNoteModalItem.mrp * 0.7) || 0) * returnQty).toFixed(2)}
                 </span>
               </div>
             </div>
@@ -1313,8 +1347,7 @@ export const ExpiryAlertCenterView: React.FC = () => {
         isOpen={showReturnSlipModal}
         onClose={() => setShowReturnSlipModal(false)}
         inventory={inventory}
-        onReturnGenerated={(note) => {
-          setViewDebitNote(note);
+        onReturnGenerated={() => {
           setActiveSubTab('debit_notes');
         }}
       />

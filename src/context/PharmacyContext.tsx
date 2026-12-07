@@ -1751,7 +1751,7 @@ Stay healthy and take care!${customNote ? `\n\n*Note:* ${customNote}` : ''}`;
       id: 'dbn-' + Date.now(),
       noteNumber: 'DBN-2026-' + Math.floor(100 + Math.random() * 900),
       supplierName,
-      supplierContact: inventory.find(i => i.supplierName === supplierName)?.supplierContact || '+1 (800) 555-0000',
+      supplierContact: inventory.find(i => i.supplierName === supplierName)?.supplierContact || '+91 98765 00000',
       date: TODAY_DATE,
       items: debitNoteItems,
       totalAmount,
@@ -1765,11 +1765,11 @@ Stay healthy and take care!${customNote ? `\n\n*Note:* ${customNote}` : ''}`;
     });
 
     setDebitNotes(prev => [newDebitNote, ...prev]);
-    logActivity('Supplier Debit Note Generated', `Created ${newDebitNote.noteNumber} for ${supplierName} (Total Credit: $${totalAmount})`, 'Expiry');
+    logActivity('Supplier Debit Note Generated', `Created ${newDebitNote.noteNumber} for ${supplierName} (Total Credit: ₹${totalAmount})`, 'Expiry');
     addToast({
       type: 'success',
       title: 'Debit Note Generated',
-      message: `${newDebitNote.noteNumber} issued for ${supplierName} ($${totalAmount}). Stock adjusted.`
+      message: `${newDebitNote.noteNumber} issued for ${supplierName} (₹${totalAmount}). Stock adjusted.`
     });
     return newDebitNote;
   };
@@ -1965,24 +1965,16 @@ Stay healthy and take care!${customNote ? `\n\n*Note:* ${customNote}` : ''}`;
     });
   };
 
-  // Automated Daily Expiry Scan on Startup / Daily Load
+  // Automated Daily Expiry Scan on Startup / Daily Load (kept silently inside the Notification Bell badge)
   useEffect(() => {
     if (!dailyExpiryNotificationEnabled) return;
     const todayKey = new Date().toISOString().substring(0, 10);
     const lastCheckDate = localStorage.getItem(`pharmpulse_${storeId}_last_daily_expiry_check_date`);
 
     if (lastCheckDate !== todayKey) {
-      if (expiredItemsList.length > 0) {
-        setIsDailyExpiryBannerDismissed(false);
-        addToast({
-          type: 'error',
-          title: '🚨 Daily Expiry Alert',
-          message: `Daily Scan: Found ${expiredItemsList.length} expired medicine(s) on dispensary shelves! Quarantine immediately.`
-        });
-      }
       localStorage.setItem(`pharmpulse_${storeId}_last_daily_expiry_check_date`, todayKey);
     }
-  }, [dailyExpiryNotificationEnabled, expiredItemsList.length, storeId]);
+  }, [dailyExpiryNotificationEnabled, storeId]);
 
   // Persist dailyExpiryNotificationEnabled setting
   useEffect(() => {

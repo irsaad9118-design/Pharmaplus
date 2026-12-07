@@ -49,26 +49,26 @@ export const EditExpiringMedicineModal: React.FC<EditExpiringMedicineModalProps>
   onArchive
 }) => {
   const { deleteBatch, addToast, updateInventoryItem } = usePharmacy();
-  if (!isOpen || !item) return null;
 
   // Editable Form State prefilled with current medicine values
-  const [brandName, setBrandName] = useState<string>(item.brandName || '');
-  const [saltComposition, setSaltComposition] = useState<string>(item.saltComposition || item.genericName || '');
-  const [batchNumber, setBatchNumber] = useState<string>(item.batchNumber || '');
-  const [expirationDate, setExpirationDate] = useState<string>(item.expirationDate || '');
-  const [stockQuantity, setStockQuantity] = useState<number>(item.stockQuantity || 0);
-  const [unit, setUnit] = useState<string>(item.unit || 'Strips');
-  const [rackNumber, setRackNumber] = useState<string>(item.rackNumber || 'Rack A');
-  const [shelfRow, setShelfRow] = useState<string>(item.shelfRow || 'Shelf 1');
-  const [boxBin, setBoxBin] = useState<string>(item.boxBin || 'Bin 01');
-  const [mrp, setMrp] = useState<number>(item.mrp || 0);
-  const [purchaseRate, setPurchaseRate] = useState<number>(item.purchaseRate ?? item.costPrice ?? (item.mrp * 0.7));
-  const [supplierName, setSupplierName] = useState<string>(item.supplierName || '');
-  const [isNearExpiryDiscount, setIsNearExpiryDiscount] = useState<boolean>(item.isNearExpiryDiscount || false);
-  const [discountPercent, setDiscountPercent] = useState<number>(item.discountPercent || 30);
+  const [brandName, setBrandName] = useState<string>(item?.brandName || '');
+  const [saltComposition, setSaltComposition] = useState<string>(item?.saltComposition || item?.genericName || '');
+  const [batchNumber, setBatchNumber] = useState<string>(item?.batchNumber || '');
+  const [expirationDate, setExpirationDate] = useState<string>(item?.expirationDate || '');
+  const [stockQuantity, setStockQuantity] = useState<number>(item?.stockQuantity || 0);
+  const [unit, setUnit] = useState<string>(item?.unit || 'Strips');
+  const [rackNumber, setRackNumber] = useState<string>(item?.rackNumber || 'Rack A');
+  const [shelfRow, setShelfRow] = useState<string>(item?.shelfRow || 'Shelf 1');
+  const [boxBin, setBoxBin] = useState<string>(item?.boxBin || 'Bin 01');
+  const [mrp, setMrp] = useState<number>(item?.mrp || 0);
+  const [purchaseRate, setPurchaseRate] = useState<number>(item?.purchaseRate ?? item?.costPrice ?? ((item?.mrp || 0) * 0.7));
+  const [supplierName, setSupplierName] = useState<string>(item?.supplierName || '');
+  const [isNearExpiryDiscount, setIsNearExpiryDiscount] = useState<boolean>(item?.isNearExpiryDiscount || false);
+  const [discountPercent, setDiscountPercent] = useState<number>(item?.discountPercent || 30);
   
   // Batches state for multi-batch medicines
   const [batchesState, setBatchesState] = useState<InventoryBatch[]>(() => {
+    if (!item) return [];
     if (item.batches && item.batches.length > 0) {
       return [...item.batches];
     }
@@ -210,6 +210,8 @@ export const EditExpiringMedicineModal: React.FC<EditExpiringMedicineModalProps>
       isExpired: false 
     };
   }, [calculatedDaysLeft]);
+
+  if (!isOpen || !item) return null;
 
   // Helper to change Month and Year
   const handleMonthYearChange = (newMonth: number, newYear: number) => {

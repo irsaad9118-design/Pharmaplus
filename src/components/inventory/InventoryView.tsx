@@ -436,9 +436,13 @@ export const InventoryView: React.FC = () => {
 
     if (editingItem) {
       let updatedBatches = formBatches.length > 0 ? [...formBatches] : [];
+      const addedInward = Number(restockQty) || 0;
+      const targetBaseStock = Math.max(0, Number(formStock) || 0);
       if (updatedBatches.length > 0) {
-        // If restockQty was entered, add to the primary batch
-        const addedInward = Number(restockQty) || 0;
+        const otherBatchesTotal = updatedBatches
+          .slice(1)
+          .reduce((s, b) => s + (Number(b.stockQuantity) || 0), 0);
+        const primaryBatchQty = Math.max(0, targetBaseStock - otherBatchesTotal) + addedInward;
         updatedBatches[0] = {
           ...updatedBatches[0],
           batchNumber: formBatch.trim(),
@@ -446,12 +450,12 @@ export const InventoryView: React.FC = () => {
           mfgDate: formMfg,
           mrp: Number(formMrp),
           purchaseRate: Number(formPurchaseRate),
-          stockQuantity: (Number(updatedBatches[0].stockQuantity) || 0) + addedInward
+          stockQuantity: primaryBatchQty
         };
       }
       const totalStockAcrossBatches = updatedBatches.length > 0
         ? updatedBatches.reduce((s, b) => s + (Number(b.stockQuantity) || 0), 0)
-        : Number(formStock) + (Number(restockQty) || 0);
+        : targetBaseStock + addedInward;
 
       // Determine display batch (earliest expiring with stock > 0)
       const activeBatches = updatedBatches.filter(b => (Number(b.stockQuantity) || 0) > 0);
@@ -2358,7 +2362,7 @@ Volini Gel, Diclofenac Diethylamine, 30g, VOL-330, 2026-10-31, 110.00, 65.00, 45
       />
 
       {/* Mobile Floating + Add Medicine FAB */}
-      <div className="fixed bottom-20 right-4 sm:hidden z-30">
+      <div className="fixed bottom-5 right-4 sm:hidden z-30">
         <button
           onClick={handleOpenNewMedicine}
           id="mobile-inventory-add-fab"

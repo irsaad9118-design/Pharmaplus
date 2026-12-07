@@ -175,9 +175,9 @@ export const WhatsAppRefillServiceComponent: React.FC<WhatsAppRefillServiceCompo
   }, [activeComposerItem, currentTemplate, shopSettings, customNote]);
 
   // Handle Opening Single Composer
-  const handleOpenComposer = (item: RefillQueueItem) => {
+  const handleOpenComposer = (item: RefillQueueItem, overrideTemplateId?: string) => {
     setActiveComposerItem(item);
-    setSelectedTemplateId(item.recommendedTemplateId || 'tpl-due-soon-standard');
+    setSelectedTemplateId(overrideTemplateId || item.recommendedTemplateId || 'tpl-due-soon-standard');
     setCustomNote('');
     setIsCopied(false);
   };
@@ -282,8 +282,8 @@ export const WhatsAppRefillServiceComponent: React.FC<WhatsAppRefillServiceCompo
         shopSettings
       );
 
-      // Trigger reminder in context & record log
-      sendWhatsAppRefillReminder(item.patient.id, item.medication.id);
+      // Trigger reminder in context with compiled template message & record log
+      sendWhatsAppRefillReminder(item.patient.id, item.medication.id, undefined, msg);
 
       const logEntry: RefillDispatchLog = {
         id: `batch-${Date.now()}-${idx}`,
@@ -894,7 +894,7 @@ export const WhatsAppRefillServiceComponent: React.FC<WhatsAppRefillServiceCompo
                         onClick={() => {
                           setSelectedTemplateId(tmpl.id);
                           if (filteredQueue.length > 0) {
-                            handleOpenComposer(filteredQueue[0]);
+                            handleOpenComposer(filteredQueue[0], tmpl.id);
                           } else {
                             setActiveTabSub('queue');
                           }

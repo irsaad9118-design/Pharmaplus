@@ -43,8 +43,8 @@ interface CheckoutDrawerProps {
   setPaymentMode: (mode: PaymentMode) => void;
   cashTendered: number;
   setCashTendered: (cash: number) => void;
-  onUpdateQuantity: (inventoryId: string, qty: number) => void;
-  onRemoveItem: (inventoryId: string) => void;
+  onUpdateQuantity: (inventoryId: string, qty: number, batchNumber?: string) => void;
+  onRemoveItem: (inventoryId: string, batchNumber?: string) => void;
   onClearBill: () => void;
   onCompleteSale: (openReceipt?: boolean, autoDownloadPdf?: boolean) => PointOfSaleTransaction | null;
   onSendWhatsApp: () => void;
@@ -87,10 +87,11 @@ export const CheckoutDrawer: React.FC<CheckoutDrawerProps> = ({
   const summary = useMemo(() => {
     const subtotal = cartItems.reduce((sum, it) => sum + (it.unitPrice * it.quantity), 0);
     const totalOfferSavings = cartItems.reduce((sum, it) => sum + (it.totalSavings || 0), 0);
-    const gst5 = cartItems.filter(i => i.gstRate === 5).reduce((sum, i) => sum + ((i.unitPrice * i.quantity) * 0.05), 0);
-    const gst12 = cartItems.filter(i => i.gstRate === 12).reduce((sum, i) => sum + ((i.unitPrice * i.quantity) * 0.12), 0);
-    const gst18 = cartItems.filter(i => i.gstRate === 18).reduce((sum, i) => sum + ((i.unitPrice * i.quantity) * 0.18), 0);
-    const totalGst = gst5 + gst12 + gst18;
+    const totalGst = cartItems.reduce((sum, i) => {
+      const rate = Number(i.gstRate) || 0;
+      if (rate <= 0) return sum;
+      return sum + ((i.unitPrice * i.quantity) * (rate / 100));
+    }, 0);
 
     const rawTotal = subtotal + totalGst;
     const grandTotal = Math.round(rawTotal);
@@ -296,7 +297,7 @@ export const CheckoutDrawer: React.FC<CheckoutDrawerProps> = ({
               <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
                 {cartItems.map((it) => (
                   <div
-                    key={it.inventoryId}
+                    key={`${it.inventoryId}-${it.batchNumber || 'default'}`}
                     className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700/80 flex items-center justify-between gap-3 shadow-2xs hover:border-teal-300 dark:hover:border-teal-700 transition-colors"
                   >
                     {/* Item info */}
@@ -373,7 +374,7 @@ export const CheckoutDrawer: React.FC<CheckoutDrawerProps> = ({
                     <div className="flex items-center gap-1.5 shrink-0">
                       <button
                         type="button"
-                        onClick={() => onUpdateQuantity(it.inventoryId, it.quantity - 1)}
+                        onClick={() => onUpdateQuantity(it.inventoryId, it.quantity - 1, it.batchNumber)}
                         className="w-8 h-8 rounded-lg bg-white dark:bg-slate-700 border border-slate-300 dark:border-slate-600 flex items-center justify-center text-slate-800 dark:text-white font-bold hover:bg-slate-100 dark:hover:bg-slate-600 active:scale-95 cursor-pointer shadow-2xs"
                         title="Decrease Qty"
                       >
@@ -386,7 +387,7 @@ export const CheckoutDrawer: React.FC<CheckoutDrawerProps> = ({
 
                       <button
                         type="button"
-                        onClick={() => onUpdateQuantity(it.inventoryId, it.quantity + 1)}
+                        onClick={() => onUpdateQuantity(it.inventoryId, it.quantity + 1, it.batchNumber)}
                         className="w-8 h-8 rounded-lg bg-white dark:bg-slate-700 border border-slate-300 dark:border-slate-600 flex items-center justify-center text-slate-800 dark:text-white font-bold hover:bg-slate-100 dark:hover:bg-slate-600 active:scale-95 cursor-pointer shadow-2xs"
                         title="Increase Qty"
                       >
@@ -395,7 +396,7 @@ export const CheckoutDrawer: React.FC<CheckoutDrawerProps> = ({
 
                       <button
                         type="button"
-                        onClick={() => onRemoveItem(it.inventoryId)}
+                        onClick={() => onRemoveItem(it.inventoryId, it.batchNumber)}
                         className="w-8 h-8 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 flex items-center justify-center cursor-pointer transition-colors ml-1"
                         title="Remove item"
                       >

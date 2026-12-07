@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { MedicationInventory } from '../../types/pharmacy';
 import { X, Pencil, MapPin, Check, DollarSign, Package } from 'lucide-react';
 
@@ -15,16 +15,29 @@ export const EditMedicineModal: React.FC<EditMedicineModalProps> = ({
   onClose,
   onSave
 }) => {
-  if (!isOpen || !medicine) return null;
-
-  const [brandName, setBrandName] = useState(medicine.brandName || '');
-  const [saltComposition, setSaltComposition] = useState(medicine.saltComposition || medicine.genericName || '');
-  const [rackNumber, setRackNumber] = useState(medicine.rackNumber || 'Rack A');
-  const [shelfRow, setShelfRow] = useState(medicine.shelfRow || 'Shelf 1');
-  const [boxBin, setBoxBin] = useState(medicine.boxBin || 'Bin 01');
-  const [mrp, setMrp] = useState<number | string>(medicine.mrp ?? 0);
-  const [unit, setUnit] = useState(medicine.unit || 'Strips (10 tabs)');
+  const [brandName, setBrandName] = useState(medicine?.brandName || '');
+  const [saltComposition, setSaltComposition] = useState(medicine?.saltComposition || medicine?.genericName || '');
+  const [rackNumber, setRackNumber] = useState(medicine?.rackNumber || 'Rack A');
+  const [shelfRow, setShelfRow] = useState(medicine?.shelfRow || 'Shelf 1');
+  const [boxBin, setBoxBin] = useState(medicine?.boxBin || 'Bin 01');
+  const [mrp, setMrp] = useState<number | string>(medicine?.mrp ?? 0);
+  const [unit, setUnit] = useState(medicine?.unit || 'Strips (10 tabs)');
   const [customUnit, setCustomUnit] = useState('');
+
+  useEffect(() => {
+    if (isOpen && medicine) {
+      setBrandName(medicine.brandName || '');
+      setSaltComposition(medicine.saltComposition || medicine.genericName || '');
+      setRackNumber(medicine.rackNumber || 'Rack A');
+      setShelfRow(medicine.shelfRow || 'Shelf 1');
+      setBoxBin(medicine.boxBin || 'Bin 01');
+      setMrp(medicine.mrp ?? 0);
+      setUnit(medicine.unit || 'Strips (10 tabs)');
+      setCustomUnit('');
+    }
+  }, [isOpen, medicine]);
+
+  if (!isOpen || !medicine) return null;
 
   const isCustomUnit = ![
     'Strips (10 tabs)',

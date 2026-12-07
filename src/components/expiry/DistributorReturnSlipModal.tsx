@@ -81,6 +81,14 @@ export const DistributorReturnSlipModal: React.FC<DistributorReturnSlipModalProp
     return eligibleItems.filter(i => selectedSupplier === 'all' || i.supplierName === selectedSupplier);
   }, [eligibleItems, selectedSupplier]);
 
+  // Reset generated slip whenever modal is reopened
+  React.useEffect(() => {
+    if (isOpen) {
+      setGeneratedSlip(null);
+      setCopiedText(false);
+    }
+  }, [isOpen]);
+
   // Auto-initialize selected items state
   React.useEffect(() => {
     const init: Record<string, { selected: boolean; returnQty: number }> = {};
@@ -212,7 +220,15 @@ export const DistributorReturnSlipModal: React.FC<DistributorReturnSlipModalProp
   const handlePrintSlip = () => {
     if (!generatedSlip) return;
     const printWin = window.open('', '_blank', 'width=800,height=900');
-    if (!printWin) return;
+    if (!printWin) {
+      window.print();
+      addToast({
+        type: 'info',
+        title: 'Print Dialog Opened',
+        message: `Use browser print or Download PDF for ${generatedSlip.noteNumber}.`
+      });
+      return;
+    }
 
     const html = `
       <!DOCTYPE html>

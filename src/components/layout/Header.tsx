@@ -3,10 +3,8 @@ import { usePharmacy } from '../../context/PharmacyContext';
 import { useAuth } from '../../context/AuthContext';
 import { 
   Pill, 
-  Plus, 
   LogOut,
-  Tag,
-  Zap
+  Tag
 } from 'lucide-react';
 import { DailyExpiryNotificationBell } from '../expiry/DailyExpiryNotificationBell';
 
@@ -15,38 +13,23 @@ interface HeaderProps {
   onOpenLowStock?: () => void;
 }
 
-export const Header: React.FC<HeaderProps> = ({
-  onOpenNewBill
-}) => {
+export const Header: React.FC<HeaderProps> = () => {
   const { 
-    setActiveTab, 
     shopSettings, 
     mobileSearchActive, 
-    setIsCartOpen,
-    patients,
-    setIsBulkReminderModalOpen,
     addToast 
   } = usePharmacy();
 
   const { 
     currentStore, 
     connectedDevices, 
-    logout, 
-    setIsLoggedIn 
+    logout 
   } = useAuth();
 
-  const activeStoreId = currentStore?.storeId || 'STORE-139';
+  const activeStoreId = currentStore?.storeId || 'STORE-APEX01';
   const activeStoreName = currentStore?.storeName || shopSettings?.shopName || shopSettings?.storeName || 'Ahmad Medical';
   const activeDlNumber = currentStore?.dlNumber || shopSettings?.dlNumber || shopSettings?.drugLicense || 'DL-20B/3891';
   const activeDeviceCount = (connectedDevices || []).length || currentStore?.connectedDevicesCount || 1;
-
-  const handleNewBillClick = () => {
-    setActiveTab('pos');
-    setIsCartOpen(true);
-    if (onOpenNewBill) {
-      onOpenNewBill();
-    }
-  };
 
   const handleInstantLogout = () => {
     logout();
@@ -66,11 +49,10 @@ export const Header: React.FC<HeaderProps> = ({
     >
       <div className="px-3 sm:px-6 py-2 max-w-7xl mx-auto flex flex-col gap-1.5">
         
-        {/* Top Row: Strict Flex Spacing with Static Logo + Store Name (Left) & [+ Bill] / [Logout] (Right) */}
+        {/* Top Row: Logo + Store Name (Left) & Notification + Logout (Right) */}
         <div 
           id="header-top-row"
           className="w-full flex items-center justify-between gap-2 flex-nowrap"
-          style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'nowrap' }}
         >
           {/* Left: Static PharmPulse Logo + Store Name */}
           <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 shrink">
@@ -94,42 +76,17 @@ export const Header: React.FC<HeaderProps> = ({
             </div>
           </div>
 
-          {/* Right: [Daily Expiry Bell], [⚡ Remind All], [+ Bill] button and [↳ Logout] button */}
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            {/* Daily Expiry Notification Bell */}
+          {/* Right: Notification Bell & Logout Only */}
+          <div className="flex items-center gap-2 shrink-0">
+            {/* Notification Bell */}
             <DailyExpiryNotificationBell />
 
-            {/* [⚡ 1-Click Medicine Reminders] Quick Action */}
-            <button
-              type="button"
-              onClick={() => setIsBulkReminderModalOpen(true)}
-              id="header-bulk-reminder-btn"
-              className="px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-xl text-xs sm:text-sm font-bold bg-amber-500 hover:bg-amber-600 active:bg-amber-700 text-white shadow-xs transition-all flex items-center gap-1 sm:gap-1.5 cursor-pointer min-h-[36px] sm:min-h-[38px] whitespace-nowrap active:scale-98"
-              title="1-Click Send All Customers Medicine Reminder"
-            >
-              <Zap className="w-3.5 h-3.5 sm:w-4 sm:h-4 fill-white" />
-              <span className="hidden sm:inline">1-Click Reminders</span>
-              <span className="sm:hidden">Remind</span>
-            </button>
-
-            {/* [+ Bill] Quick Action */}
-            <button
-              type="button"
-              onClick={handleNewBillClick}
-              id="header-quick-new-bill"
-              className="px-3 sm:px-3.5 py-1.5 sm:py-2 rounded-xl text-xs sm:text-sm font-bold bg-teal-600 hover:bg-teal-700 active:bg-teal-800 text-white shadow-xs transition-all flex items-center gap-1 sm:gap-1.5 cursor-pointer min-h-[36px] sm:min-h-[38px] whitespace-nowrap active:scale-98"
-              title="Start New Bill (+ Bill)"
-            >
-              <Plus className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-              <span>+ Bill</span>
-            </button>
-
-            {/* [↳ Logout] Action */}
+            {/* Logout Action */}
             <button
               type="button"
               onClick={handleInstantLogout}
               id="header-logout-btn"
-              className="px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-xl text-xs sm:text-sm font-bold text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/50 hover:bg-rose-100 dark:hover:bg-rose-900/60 border border-rose-200 dark:border-rose-800/80 shadow-2xs transition-all flex items-center gap-1 sm:gap-1.5 cursor-pointer min-h-[36px] sm:min-h-[38px] whitespace-nowrap active:scale-98"
+              className="px-3 py-1.5 sm:py-2 rounded-xl text-xs sm:text-sm font-bold text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/50 hover:bg-rose-100 dark:hover:bg-rose-900/60 border border-rose-200 dark:border-rose-800/80 shadow-2xs transition-all flex items-center gap-1.5 cursor-pointer min-h-[36px] sm:min-h-[38px] whitespace-nowrap active:scale-98"
               title="Logout Session"
             >
               <LogOut className="w-3.5 h-3.5 sm:w-4 sm:h-4" />

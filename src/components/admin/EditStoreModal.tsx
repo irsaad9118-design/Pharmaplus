@@ -29,19 +29,19 @@ export const EditStoreModal: React.FC<EditStoreModalProps> = ({
   onClose,
   onSuccess
 }) => {
-  if (!isOpen || !store) return null;
+  const regRecord = store ? getRegisteredStores().find(r => r.storeId === store.storeId) : undefined;
+  const initialPass = store
+    ? (regRecord?.initialPassword || regRecord?.password || (store.storeId === 'STORE-APEX01' ? 'apex123' : store.storeId === 'STORE-SANJ02' ? 'sanj123' : 'care123'))
+    : '';
 
-  const regRecord = getRegisteredStores().find(r => r.storeId === store.storeId);
-  const initialPass = regRecord?.initialPassword || regRecord?.password || (store.storeId === 'STORE-APEX01' ? 'apex123' : store.storeId === 'STORE-SANJ02' ? 'sanj123' : 'care123');
-
-  const [storeName, setStoreName] = useState<string>(store.storeName);
-  const [ownerName, setOwnerName] = useState<string>(store.ownerName);
-  const [ownerPhone, setOwnerPhone] = useState<string>(store.ownerPhone);
+  const [storeName, setStoreName] = useState<string>(store?.storeName || '');
+  const [ownerName, setOwnerName] = useState<string>(store?.ownerName || '');
+  const [ownerPhone, setOwnerPhone] = useState<string>(store?.ownerPhone || '');
   const [password, setPassword] = useState<string>(initialPass);
   const [showPassword, setShowPassword] = useState<boolean>(false);
-  const [allowedUserLimit, setAllowedUserLimit] = useState<number>(store.allowedUserLimit ?? 0);
-  const [status, setStatus] = useState<StoreWorkspace['status']>(store.status || 'active');
-  const [plan, setPlan] = useState<SubscriptionPlanKey | string>(store.subscriptionPlan || 'pro_1999_yr');
+  const [allowedUserLimit, setAllowedUserLimit] = useState<number>(store?.allowedUserLimit ?? 0);
+  const [status, setStatus] = useState<StoreWorkspace['status']>(store?.status || 'active');
+  const [plan, setPlan] = useState<SubscriptionPlanKey | string>(store?.subscriptionPlan || 'pro_1999_yr');
 
   const [isSaving, setIsSaving] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -57,7 +57,9 @@ export const EditStoreModal: React.FC<EditStoreModalProps> = ({
       setPlan(store.subscriptionPlan || 'pro_1999_yr');
       setErrorMsg(null);
     }
-  }, [store]);
+  }, [store, initialPass]);
+
+  if (!isOpen || !store) return null;
 
   const generateRandomPassword = () => {
     const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789@#$';

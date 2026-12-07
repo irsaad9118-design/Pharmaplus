@@ -3,7 +3,6 @@ import { AuthProvider, useAuth } from './context/AuthContext';
 import { PharmacyProvider, usePharmacy } from './context/PharmacyContext';
 import { Header } from './components/layout/Header';
 import { Sidebar } from './components/layout/Sidebar';
-import { BottomNav } from './components/layout/BottomNav';
 import { Toasts } from './components/layout/Toasts';
 import { PosView } from './components/pos/PosView';
 import { InventoryView } from './components/inventory/InventoryView';
@@ -14,7 +13,6 @@ import { ReportsView } from './components/reports/ReportsView';
 import { SuperAdminView } from './components/admin/SuperAdminView';
 import { SuperAdminPinLogin } from './components/admin/SuperAdminPinLogin';
 import { ExpiryLowStockDrawer } from './components/expiry/ExpiryLowStockDrawer';
-import { DailyExpiryNotificationBanner } from './components/expiry/DailyExpiryNotificationBanner';
 import { DailyExpiryDetailsModal } from './components/expiry/DailyExpiryDetailsModal';
 import { LoginScreen } from './components/auth/LoginScreen';
 import { AuthModal } from './components/auth/AuthModal';
@@ -177,13 +175,8 @@ const MainLayout: React.FC = () => {
         onOpenLowStock={handleOpenLowStock}
       />
 
-      {/* Daily Expiry Safety Notification Banner */}
-      <DailyExpiryNotificationBanner 
-        onOpenDetailsModal={() => setIsDailyExpiryDetailsModalOpen(true)}
-      />
-
       {/* Main Body with Sidebar + Content Area */}
-      <div className="flex-1 flex flex-col lg:flex-row max-w-7xl w-full mx-auto pb-16 lg:pb-0 min-h-0">
+      <div className="flex-1 flex flex-col lg:flex-row max-w-7xl w-full mx-auto min-h-0">
         {/* Navigation Sidebar (Desktop) */}
         <Sidebar />
 
@@ -221,9 +214,6 @@ const MainLayout: React.FC = () => {
           </ErrorBoundary>
         </main>
       </div>
-
-      {/* Bottom Navigation for 1-Thumb Mobile Tapping */}
-      <BottomNav />
 
       {/* Slide-over Expiry & Low Stock Drawer */}
       <ExpiryLowStockDrawer

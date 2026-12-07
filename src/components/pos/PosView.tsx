@@ -363,7 +363,9 @@ export const PosView: React.FC = () => {
       return;
     }
 
-    const batchToUse = selectedBatch || (item.batches && item.batches.length > 0 ? item.batches[0] : null);
+    const batchToUse = selectedBatch || (item.batches && item.batches.length > 0
+      ? (item.batches.find(b => (Number(b.stockQuantity) || 0) > 0) || item.batches[0])
+      : null);
     const batchNumber = batchToUse ? batchToUse.batchNumber : item.batchNumber;
     const expirationDate = batchToUse ? batchToUse.expirationDate : item.expirationDate;
     const availableStock = batchToUse ? batchToUse.stockQuantity : item.stockQuantity;
@@ -591,11 +593,15 @@ export const PosView: React.FC = () => {
     const subtotal = items.reduce((sum, it) => sum + ((it?.unitPrice || 0) * (it?.quantity || 0)), 0);
     const totalOfferSavings = items.reduce((sum, it) => sum + (it?.totalSavings || 0), 0);
     
-    // Detailed GST Breakdown
+    // Detailed GST Breakdown (supports 5%, 12%, 18% and any other positive GST slab like 28%)
     const gst5 = items.filter(i => i?.gstRate === 5).reduce((sum, i) => sum + (((i?.unitPrice || 0) * (i?.quantity || 0)) * 0.05), 0);
     const gst12 = items.filter(i => i?.gstRate === 12).reduce((sum, i) => sum + (((i?.unitPrice || 0) * (i?.quantity || 0)) * 0.12), 0);
     const gst18 = items.filter(i => i?.gstRate === 18).reduce((sum, i) => sum + (((i?.unitPrice || 0) * (i?.quantity || 0)) * 0.18), 0);
-    const totalGst = gst5 + gst12 + gst18;
+    const totalGst = items.reduce((sum, i) => {
+      const rate = Number(i?.gstRate) || 0;
+      if (rate <= 0) return sum;
+      return sum + (((i?.unitPrice || 0) * (i?.quantity || 0)) * (rate / 100));
+    }, 0);
     const cgst = totalGst / 2;
     const sgst = totalGst / 2;
 
@@ -628,10 +634,15 @@ export const PosView: React.FC = () => {
 
   // Generate plain text WhatsApp bill summary
   const generatePlainTextBillSummary = (tx: PointOfSaleTransaction) => {
+    const storeTitle = shopSettings?.storeName || shopSettings?.shopName || 'PharmPulse Medical Store';
+    const dlNo = shopSettings?.drugLicense || shopSettings?.dlNumber || 'DL-20B/3891 & 21B/3892';
+    const gstNo = shopSettings?.gstin || '07AAAAA0000A1Z5';
+    const storePhone = shopSettings?.phone || '+91 98765 43210';
+
     return (
-      `*${shopSettings.storeName}*\n` +
-      `DL: ${shopSettings.drugLicense} | GST: ${shopSettings.gstin}\n` +
-      `Ph: ${shopSettings.phone}\n` +
+      `*${storeTitle}*\n` +
+      `DL: ${dlNo} | GST: ${gstNo}\n` +
+      `Ph: ${storePhone}\n` +
       `-----------------------------\n` +
       `*INVOICE: ${tx.invoiceNumber}*\n` +
       `Date: ${new Date().toLocaleDateString('en-IN')} | Pay: ${tx.paymentMode}\n` +
@@ -646,7 +657,7 @@ export const PosView: React.FC = () => {
       (tx.discountAmount > 0 ? `Discount: -₹${tx.discountAmount.toFixed(2)}\n` : '') +
       `*GRAND TOTAL: ₹${tx.grandTotal.toFixed(2)}*\n` +
       `-----------------------------\n` +
-      `Thank you for choosing ${shopSettings.storeName}! Keep medicines in a cool & dry place.`
+      `Thank you for choosing ${storeTitle}! Keep medicines in a cool & dry place.`
     );
   };
 
@@ -701,7 +712,7 @@ export const PosView: React.FC = () => {
         name: item.brandName || item.medicationName || '',
         batchNo: item.batchNumber || '',
         qty: item.quantity,
-        price: item.sellingPrice || item.mrp || 0
+        price: item.unitPrice ?? item.sellingPrice ?? item.mrp ?? 0
       })),
       totalAmount: finalTotal,
       discount: discountAmount,
@@ -1827,7 +1838,7 @@ export const PosView: React.FC = () => {
       {cartItems.length > 0 && (
         <div 
           id="pos-persistent-floating-cart-bar"
-          className="lg:hidden fixed bottom-14 left-3 right-3 z-40 animate-in slide-in-from-bottom-4 duration-300"
+          className="lg:hidden fixed bottom-3 left-3 right-3 z-40 animate-in slide-in-from-bottom-4 duration-300"
         >
           <div 
             onClick={() => setIsCartOpen(true)}

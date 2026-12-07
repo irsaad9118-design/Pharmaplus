@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { InventoryBatch, MedicationInventory } from '../../types/pharmacy';
 import { X, Layers, Check, Calendar, Hash, Package } from 'lucide-react';
 
@@ -21,8 +21,6 @@ export const EditBatchModal: React.FC<EditBatchModalProps> = ({
   onClose,
   onSave
 }) => {
-  if (!isOpen || !medicine || !batch) return null;
-
   // Convert expirationDate (YYYY-MM-DD or MM/YY) to MM/YY display
   const formatToMMYY = (dStr?: string) => {
     if (!dStr) return '';
@@ -34,10 +32,21 @@ export const EditBatchModal: React.FC<EditBatchModalProps> = ({
     return dStr;
   };
 
-  const [batchNumber, setBatchNumber] = useState(batch.batchNumber || '');
-  const [expiryMMYY, setExpiryMMYY] = useState(formatToMMYY(batch.expirationDate));
-  const [stockQuantity, setStockQuantity] = useState<number | string>(batch.stockQuantity ?? 0);
+  const [batchNumber, setBatchNumber] = useState(batch?.batchNumber || '');
+  const [expiryMMYY, setExpiryMMYY] = useState(formatToMMYY(batch?.expirationDate));
+  const [stockQuantity, setStockQuantity] = useState<number | string>(batch?.stockQuantity ?? 0);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (isOpen && batch) {
+      setBatchNumber(batch.batchNumber || '');
+      setExpiryMMYY(formatToMMYY(batch.expirationDate));
+      setStockQuantity(batch.stockQuantity ?? 0);
+      setError(null);
+    }
+  }, [isOpen, batch]);
+
+  if (!isOpen || !medicine || !batch) return null;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();

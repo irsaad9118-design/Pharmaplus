@@ -81,15 +81,31 @@ export const SalesReturnModal: React.FC<SalesReturnModalProps> = ({
     'Customer Reaction / Intolerance'
   ];
 
-  // If preselectedInvoiceId is passed, select it on mount/change
+  // Sync modal state on open/close without wiping out processedReturn when transactions update
   React.useEffect(() => {
-    if (preselectedInvoiceId && isOpen) {
+    if (!isOpen) {
+      setSelectedInvoice(null);
+      setProcessedReturn(null);
+      setItemsToReturn([]);
+      setReturnNotes('');
+      setSearchTerm('');
+      return;
+    }
+
+    if (preselectedInvoiceId) {
       const match = transactions.find(t => t.id === preselectedInvoiceId || t.invoiceNumber === preselectedInvoiceId);
       if (match) {
         handleSelectInvoice(match);
       }
+    } else {
+      setSelectedInvoice(null);
+      setProcessedReturn(null);
+      setItemsToReturn([]);
+      setReturnNotes('');
     }
-  }, [preselectedInvoiceId, isOpen, transactions]);
+    // Intentionally omit `transactions` so completing a return does not reset `processedReturn`
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [preselectedInvoiceId, isOpen]);
 
   // Matching transactions by invoice ID or phone
   const searchResults = useMemo(() => {
@@ -544,7 +560,7 @@ export const SalesReturnModal: React.FC<SalesReturnModalProps> = ({
 
                         <div className="text-right">
                           <span className="font-mono font-bold text-sm text-slate-900 dark:text-white">
-                            ₹{item.refundAmount.toFixed(2)}
+                            ₹{(item.returnQuantity * item.unitPrice).toFixed(2)}
                           </span>
                           <span className="text-[10px] text-slate-400 block font-mono">
                             incl. {item.gstRate}% GST

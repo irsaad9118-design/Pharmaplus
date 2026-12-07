@@ -624,21 +624,23 @@ export const SuperAdminView: React.FC = () => {
     const daysLeft = getDaysRemaining(store.subscriptionExpiryDate);
 
     const matchesSearch = !q ||
-      (store.storeName || '').toLowerCase().includes(q) ||
+      (store.storeName || store.name || '').toLowerCase().includes(q) ||
       (store.storeId || '').toLowerCase().includes(q) ||
-      (store.ownerPhone || '').includes(q) ||
+      (store.ownerEmail || '').toLowerCase().includes(q) ||
+      (store.ownerPhone || store.phone || '').includes(q) ||
       (store.dlNumber || '').toLowerCase().includes(q) ||
       (store.gstin || '').toLowerCase().includes(q);
 
+    const normalizedStatus = (store.status || 'ACTIVE').toUpperCase();
     let matchesStatus = true;
     if (statusFilter === 'active') {
-      matchesStatus = store.status === 'active' && daysLeft >= 0;
+      matchesStatus = normalizedStatus === 'ACTIVE' && daysLeft >= 0;
     } else if (statusFilter === 'expiring_soon') {
       matchesStatus = daysLeft >= 0 && daysLeft <= 3;
     } else if (statusFilter === 'deactivated') {
-      matchesStatus = store.status === 'deactivated';
+      matchesStatus = normalizedStatus === 'SUSPENDED' || normalizedStatus === 'DEACTIVATED';
     } else if (statusFilter === 'expired') {
-      matchesStatus = daysLeft < 0;
+      matchesStatus = daysLeft < 0 || normalizedStatus === 'EXPIRED';
     }
 
     return matchesSearch && matchesStatus;
@@ -1930,6 +1932,103 @@ export const SuperAdminView: React.FC = () => {
           });
         }}
       />
+
+      {/* RECENT BILLS MODAL FOR SELECTED STORE */}
+      {recentBillsStore && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-md animate-in fade-in duration-150">
+          <div className="bg-white dark:bg-slate-900 rounded-3xl max-w-lg w-full max-h-[85vh] border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden flex flex-col">
+            <div className="p-5 bg-slate-900 text-white flex items-center justify-between shrink-0">
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-xl bg-emerald-500/20 border border-emerald-400/30 flex items-center justify-center text-emerald-300">
+                  <Receipt className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="font-black text-sm leading-tight">
+                    {recentBillsStore.storeName || recentBillsStore.name} — Recent Bills
+                  </h3>
+                  <p className="text-[11px] text-slate-400 font-mono">
+                    {recentBillsStore.storeId} • Today: ₹{(recentBillsStore.dailySalesTotal || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setRecentBillsStore(null)}
+                className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-slate-300 cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="p-5 overflow-y-auto flex-1 space-y-2.5">
+              {Array.isArray(recentBillsStore.salesHistory) && recentBillsStore.salesHistory.length > 0 ? (
+                recentBillsStore.salesHistory.slice(0, 20).map((bill: any, idx: number) => (
+                  <div
+                    key={bill.id || bill.invoiceNumber || idx}
+                    className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 flex items-center justify-between gap-3"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono text-xs font-black text-purple-700 dark:text-purple-300">
+                          {bill.invoiceNumber || bill.billId || `INV-${idx + 1}`}
+                        </span>
+                        <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300">
+                          {bill.paymentMode || 'Cash'}
+                        </span>
+                      </div>
+                      <div className="text-xs font-semibold text-slate-800 dark:text-slate-200 truncate mt-0.5">
+                        {bill.customerName || 'Walk-in Customer'}
+                      </div>
+                      <div className="text-[10px] text-slate-500">
+                        {bill.date || bill.timestamp || 'Today'} • {bill.itemsCount || (Array.isArray(bill.items) ? bill.items.length : 1)} item(s)
+                      </div>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <div className="font-mono font-black text-sm text-emerald-600 dark:text-emerald-400">
+                        ₹{(Number(bill.amount ?? bill.grandTotal ?? 0)).toFixed(2)}
+                      </div>
+                    </div>
+                  </div>
+                ))
+              ) : (
+                <div className="py-10 text-center space-y-2">
+                  <Receipt className="w-8 h-8 text-slate-300 dark:text-slate-600 mx-auto" />
+                  <p className="text-sm font-bold text-slate-700 dark:text-slate-300">
+                    No counter bills recorded yet
+                  </p>
+                  <p className="text-xs text-slate-500">
+                    Live bills generated on this store&apos;s POS terminal will appear here immediately.
+                  </p>
+                </div>
+              )}
+            </div>
+
+            <div className="p-4 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  const target = recentBillsStore;
+                  setRecentBillsStore(null);
+                  setAdminTab('invoices');
+                  if (target?.storeId) {
+                    setSearchTerm(target.storeId);
+                  }
+                }}
+                className="px-3.5 py-2 rounded-xl bg-purple-50 hover:bg-purple-100 dark:bg-purple-950/50 text-purple-700 dark:text-purple-300 text-xs font-bold cursor-pointer"
+              >
+                Open Full Thermal Bill Audit
+              </button>
+              <button
+                type="button"
+                onClick={() => setRecentBillsStore(null)}
+                className="px-4 py-2 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-black cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* DEEP STORE MASTER REMOTE CONSOLE MODAL */}
       {remoteConsoleStoreId && (
